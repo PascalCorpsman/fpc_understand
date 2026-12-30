@@ -30,9 +30,12 @@ Type
   TForm13 = Class(TForm)
     Button1: TButton;
     Button2: TButton;
+    Button3: TButton;
     ImageList1: TImageList;
+    Label1: TLabel;
     MenuItem1: TMenuItem;
     MenuItem2: TMenuItem;
+    MenuItem3: TMenuItem;
     Panel1: TPanel;
     PopupMenu1: TPopupMenu;
     PopupMenu2: TPopupMenu;
@@ -41,12 +44,13 @@ Type
     Splitter1: TSplitter;
     SynEdit1: TSynEdit;
     SynPasSyn1: TSynPasSyn;
-    Procedure Button2Click(Sender: TObject);
+    Procedure Button1Click(Sender: TObject);
     Procedure FormCloseQuery(Sender: TObject; Var CanClose: Boolean);
     Procedure FormCreate(Sender: TObject);
     Procedure FormShow(Sender: TObject);
     Procedure MenuItem1Click(Sender: TObject);
     Procedure MenuItem2Click(Sender: TObject);
+    Procedure MenuItem3Click(Sender: TObject);
     Procedure ScrollBox1Resize(Sender: TObject);
     Procedure SynEdit1Change(Sender: TObject);
     Procedure SynEdit1GutterClick(Sender: TObject; X, Y, Line: integer;
@@ -62,7 +66,9 @@ Type
     fLastLineBreak: Boolean; // True, wenn die geladene Datei mit einem Zeilenumbruch endet
     Procedure LoadSource;
     Procedure SaveSource;
-    Procedure StoreComments;
+    Procedure LoadComments;
+    Procedure UpdateTitle;
+    Procedure GotoLine(aLine: Integer);
     Function StoreFile(): Boolean; // Speichern der Kommentare und ggf. der Datei, False wenn der User abgebrochen hat
     Procedure FocusComment(Data: PtrInt);
     Procedure SelectComment(Const aFrame: TCommentFrame);
@@ -72,7 +78,10 @@ Type
     Procedure OnRemoveCommentClick(Sender: TObject);
     Procedure OnSelectLineComment(Sender: TObject);
   public
+    OnSaved: TNotifyEvent; // Der Quellcode wurde geändert
     Procedure OpenFile(Project: TProject; Const Filename: String; aLine: integer = -1);
+    Procedure StoreComments; // Übernimmt die Kommentare der gerade offenen Datei in das Projekt
+    Function CloseFile(): Boolean; // Schließt das Fenster, False wenn der User abgebrochen hat
   End;
 
 Var
@@ -82,13 +91,13 @@ Implementation
 
 {$R *.lfm}
 
-Uses LCLType;
+Uses LCLType, math, uformtools;
 
 { TForm13 }
 
-Procedure TForm13.Button2Click(Sender: TObject);
+Procedure TForm13.Button1Click(Sender: TObject);
 Begin
-  showmessage('Todo.');
+  close;
 End;
 
 Procedure TForm13.FormCloseQuery(Sender: TObject; Var CanClose: Boolean);
@@ -149,9 +158,56 @@ Begin
   // Beim Editieren sind die Markierungen gewandert -> die Kommentare müssen mit
   For i := 0 To ScrollBox1.ComponentCount - 1 Do Begin
     (ScrollBox1.Components[i] As TCommentFrame).Line := (ScrollBox1.Components[i] As TCommentFrame).Mark.Line;
+    (ScrollBox1.Components[i] As TCommentFrame).UpdateCaption;
   End;
   SynEdit1.Modified := false;
-  caption := 'File preview: ' + ExtractFileName(frelativeFilename);
+  UpdateTitle;
+  If assigned(OnSaved) Then OnSaved(self);
+End;
+
+Procedure TForm13.UpdateTitle;
+Begin
+  If SynEdit1.Modified Then Begin
+    caption := 'Code: ' + frelativeFilename + '*';
+  End
+  Else Begin
+    caption := 'Code: ' + frelativeFilename;
+  End;
+  Button2.Enabled := SynEdit1.Modified;
+End;
+
+Procedure TForm13.GotoLine(aLine: Integer);
+
+  // Die Methoden kennen nur die Zeile des "Begin", sichtbar soll aber auch der Kopf der Methode sein
+  Function FirstVisibleLine: Integer;
+  Var
+    s: String;
+    i: Integer;
+  Begin
+    result := max(1, aLine - 3);
+    If (aLine < 1) Or (aLine > SynEdit1.Lines.Count) Then exit;
+    s := LowerCase(trim(SynEdit1.Lines[aLine - 1]));
+    If (pos('begin', s) <> 1) And (pos('asm', s) <> 1) Then exit;
+    For i := aLine Downto max(1, aLine - 15) Do Begin
+      s := LowerCase(SynEdit1.Lines[i - 1]);
+      If (pos('procedure ', s) = 1) Or (pos('function ', s) = 1) Or (pos('constructor ', s) = 1) Or
+        (pos('destructor ', s) = 1) Or (pos('operator ', s) = 1) Or (pos('class ', s) = 1) Then Begin
+        exit(i);
+      End;
+    End;
+  End;
+
+Begin
+  If aLine = -1 Then Begin
+    SynEdit1.TopLine := 1;
+    SynEdit1.CaretY := 1;
+  End
+  Else Begin
+    SynEdit1.TopLine := SynEdit1.Lines.Count - 1;
+    SynEdit1.Invalidate;
+    SynEdit1.CaretY := aLine;
+    SynEdit1.TopLine := FirstVisibleLine();
+  End;
 End;
 
 Procedure TForm13.StoreComments;
@@ -161,6 +217,7 @@ Var
   c: TLineComments;
   found: Boolean;
 Begin
+  If Not Visible Then exit;
   // Kommentare deren Zeile sich verschoben hat, oder die leer sind löschen
   c := fProject.GetLineComments();
   For i := 0 To high(c) Do Begin
@@ -195,8 +252,15 @@ Begin
   StoreComments;
 End;
 
+Function TForm13.CloseFile(): Boolean;
+Begin
+  If Visible Then Close;
+  result := Not Visible;
+End;
+
 Procedure TForm13.FormCreate(Sender: TObject);
 Begin
+  OnSaved := Nil;
   ScrollBox1.Align := alRight;
   Splitter1.Align := alRight;
   SynEdit1.Align := alClient;
@@ -240,6 +304,12 @@ Begin
   End;
 End;
 
+Procedure TForm13.MenuItem3Click(Sender: TObject);
+Begin
+  // Add comment
+  AddLineMark(SynEdit1.CaretY);
+End;
+
 Procedure TForm13.ScrollBox1Resize(Sender: TObject);
 Var
   i: Integer;
@@ -251,13 +321,8 @@ Begin
 End;
 
 Procedure TForm13.SynEdit1Change(Sender: TObject);
-Var
-  s: String;
 Begin
-  s := caption;
-  If (s <> '') And (s[length(s)] <> '*') Then Begin
-    caption := caption + '*';
-  End;
+  UpdateTitle;
 End;
 
 Procedure TForm13.SynEdit1GutterClick(Sender: TObject; X, Y, Line: integer;
@@ -339,6 +404,7 @@ Begin
   For i := 0 To ScrollBox1.ComponentCount - 1 Do Begin
     (ScrollBox1.Components[i] As TCommentFrame).Top := (ScrollBox1.Components[0] As TCommentFrame).Height * (ScrollBox1.Components[i] As TCommentFrame).Order;
   End;
+  label1.Visible := ScrollBox1.ComponentCount = 0;
 End;
 
 Function TForm13.AddLineMark(Line: Integer): TCommentFrame;
@@ -370,6 +436,7 @@ Begin
   f.Parent := ScrollBox1;
   f.Line := Line;
   f.Mark := m;
+  f.UpdateCaption;
   f.Width := ScrollBox1.ClientWidth;
   f.Anchors := [akLeft, akTop]; // akRight funktioniert hier nicht, deswegen wird das im OnResize korrigiert
   f.Button1.OnClick := @OnRemoveCommentClick;
@@ -390,8 +457,14 @@ Begin
 End;
 
 Procedure TForm13.OnRemoveCommentClick(Sender: TObject);
+Var
+  f: TCommentFrame;
 Begin
-  RemoveComment((sender As TButton).Parent As TCommentFrame);
+  f := (sender As TButton).Parent As TCommentFrame;
+  If trim(f.Memo1.Text) <> '' Then Begin
+    If Application.MessageBox(pchar(format('Do you want to remove the comment of line %d?', [f.Mark.Line])), 'Question', MB_ICONQUESTION Or MB_YESNO) <> ID_YES Then exit;
+  End;
+  RemoveComment(f);
 End;
 
 Procedure TForm13.OnSelectLineComment(Sender: TObject);
@@ -399,46 +472,57 @@ Begin
   SelectComment((sender As TMemo).Parent As TCommentFrame);
 End;
 
-Procedure TForm13.OpenFile(Project: TProject; Const Filename: String;
-  aLine: integer);
+Procedure TForm13.LoadComments;
 Var
   i: Integer;
   c: TLineComments;
   f: TCommentFrame;
 Begin
-  fProject := Project;
-  frelativeFilename := Filename;
-  fAbsoluteFilename := ConcatRelativePath(fProject.Rootfolder, Filename);
+  For i := SynEdit1.Marks.Count - 1 Downto 0 Do Begin
+    SynEdit1.Marks[i].free;
+  End;
+  For i := ScrollBox1.ComponentCount - 1 Downto 0 Do Begin
+    ScrollBox1.Components[i].free;
+  End;
+  label1.Visible := true;
+  c := fProject.GetLineComments();
+  For i := 0 To high(c) Do Begin
+    If c[i].Filename = frelativeFilename Then Begin
+      f := AddLineMark(c[i].Line);
+      f.Memo1.Text := c[i].Comment;
+    End;
+  End;
+End;
 
-  If FileExists(fAbsoluteFilename) Then Begin
-    LoadSource;
-    For i := SynEdit1.Marks.Count - 1 Downto 0 Do Begin
-      SynEdit1.Marks[i].free;
-    End;
-    For i := ScrollBox1.ComponentCount - 1 Downto 0 Do Begin
-      ScrollBox1.Components[i].free;
-    End;
-    c := fProject.GetLineComments();
-    For i := 0 To high(c) Do Begin
-      If c[i].Filename = frelativeFilename Then Begin
-        f := AddLineMark(c[i].Line);
-        f.Memo1.Text := c[i].Comment;
-      End;
-    End;
-    SynEdit1.TopLine := 0;
-    If aLine <> -1 Then Begin
-      SynEdit1.TopLine := SynEdit1.Lines.Count - 1;
-      SynEdit1.Invalidate;
-      SynEdit1.TopLine := aLine;
-      SynEdit1.CaretY := aLine;
-      fformShowOnce := true; // Synedit1.setfocus triggern
-    End;
-    caption := 'File preview: ' + ExtractFileName(frelativeFilename);
-    ShowModal;
+Procedure TForm13.OpenFile(Project: TProject; Const Filename: String;
+  aLine: integer);
+Var
+  aFile: String;
+Begin
+  aFile := ConcatRelativePath(Project.Rootfolder, Filename);
+  If Not FileExists(aFile) Then Begin
+    showmessage('Error, unable to find: ' + aFile);
+    exit;
+  End;
+  If Visible And (aFile = fAbsoluteFilename) Then Begin
+    // Die Datei ist schon offen und hat ggf. Änderungen -> nur hin springen
+    If aLine <> -1 Then GotoLine(aLine);
   End
   Else Begin
-    showmessage('Error, unable to find: ' + fAbsoluteFilename);
+    If Visible Then Begin
+      If Not StoreFile() Then exit;
+    End;
+    fProject := Project;
+    frelativeFilename := Filename;
+    fAbsoluteFilename := aFile;
+    LoadSource;
+    LoadComments;
+    GotoLine(aLine);
+    UpdateTitle;
   End;
+  fformShowOnce := true; // Synedit1.setfocus triggern
+  If Visible Then FormShow(Nil);
+  ShowToolWindow(self);
 End;
 
 End.
