@@ -651,7 +651,7 @@ Begin
       p^.SelectedColor.PenColor := SelectedDirectoryColors[i];
       p^.SelectedColor.PenWitdh := 1;
       adir := copy(PathToFile, pos(PathDelim, PathToFile) + 1, length(PathToFile));
-      p^.Value := p^.Value + aInfo.FileInfo.NumberOfCodeLines;
+      p^.Value := aInfo.FileInfo.NumberOfCodeLines; // Nicht addieren, der Default ist 1
       InsertFileInfo(p, aDir, aInfo);
     End;
   End
@@ -712,14 +712,14 @@ Begin
   t^.Color.BrushColor := Shape2.Brush.Color;
   t^.Color.PenColor := Shape2.Brush.Color;
   t^.Value := NumberofCommentLines;
-  label7.caption := format('%d, (%d%%)', [NumberofCommentLines, round(100 * NumberofCommentLines / (EmptyLines + NumberofCommentLines + NumberOfCodeLines))]);
+  label7.caption := format('%d, (%d%%)', [NumberofCommentLines, round(100 * NumberofCommentLines / sum)]);
   t^.UserData := pchar(label7.caption);
 
   t := LinebreakChart1.AddChildElement(root, DefaultSunBurstChartElement());
   t^.Color.BrushColor := Shape1.Brush.Color;
   t^.Color.PenColor := Shape1.Brush.Color;
   t^.Value := NumberOfCodeLines;
-  label6.caption := format('%d, (%d%%)', [NumberOfCodeLines, round(100 * NumberOfCodeLines / (EmptyLines + NumberofCommentLines + NumberOfCodeLines))]);
+  label6.caption := format('%d, (%d%%)', [NumberOfCodeLines, round(100 * NumberOfCodeLines / sum)]);
   t^.UserData := pchar(label6.caption);
 End;
 
@@ -763,7 +763,7 @@ Begin
     If assigned(t^.UserData) Then Begin
       p := PDirInfo(t^.UserData);
       p^.Filename := p^.Info;
-      p^.Info := p^.Info + Format(' %d (%d%%)', [t^.Value, round(100 * t^.Value / root^.Value)]);
+      p^.Info := p^.Info + Format(' %d (%d%%)', [t^.Value, round(100 * t^.Value / max(1, root^.Value))]);
     End;
     DirectoryChart1.IterNext;
   End;
@@ -883,7 +883,7 @@ Begin
   For i := 0 To high(aList) Do Begin
     cnt := cnt + length(aList[i].Methods);
     For j := 0 To high(aList[i].Methods) Do Begin
-      len := aList[i].Methods[j].EndLineInFile - aList[i].Methods[j].BeginLineInFile;
+      len := aList[i].Methods[j].EndLineInFile - aList[i].Methods[j].BeginLineInFile + 1; // Wie in der CC Ansicht
       If len > aProject.ChartStatisticSettings.BoarderForLargestFunction Then Begin
         cnt_taken := cnt_taken + 1;
         If aList[i].Methods[j].ClassName = '' Then Begin

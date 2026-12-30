@@ -107,7 +107,7 @@ Begin
   End
   Else Begin
     If acol = IndexAveraceCC Then Begin
-      result := trunc(StrToFloatDef(StringGrid1.Cells[ACol, ARow], 0) - StrToFloatDef(StringGrid1.Cells[BCol, BRow], 0));
+      result := CompareValue(StrToFloatDef(StringGrid1.Cells[ACol, ARow], 0), StrToFloatDef(StringGrid1.Cells[BCol, BRow], 0));
     End
     Else Begin
       result := strtointdef(StringGrid1.Cells[ACol, ARow], 0) - strtointdef(StringGrid1.Cells[BCol, BRow], 0);
