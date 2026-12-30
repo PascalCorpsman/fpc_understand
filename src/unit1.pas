@@ -79,7 +79,14 @@
 (*                           in different files                               *)
 (*                      FIX: hide startup info, after setting editings        *)
 (*                      ADD: Adjust to new .lpi file format (IsPartOfProject) *)
-(*               0.36 -                                                       *)
+(*               0.36 - FIX: Parser missed methods and classes (external,     *)
+(*                           try, asm, {$ELSE}, .lpr files, Operator, ...)    *)
+(*                      FIX: "Remove selected from .lpi" without a selection  *)
+(*                           removed all files                                *)
+(*                      FIX: Support .lpi fileformat 13 when editing          *)
+(*                      FIX: Opening a .lpi as project destroyed it on save   *)
+(*                      FIX: Callgraph and class view missed connections      *)
+(*                      FIX: Code window lost edits                           *)
 (*                                                                            *)
 (* Known Bugs  : - if a project holds 2 units with the same name              *)
 (*                 the dependency graph will merge them to one                *)
@@ -254,6 +261,8 @@ Type
 
     Procedure ShowStartupInfo;
     Procedure HideStartupInfo;
+    Function StoreChanges(): Boolean; // Fragt ob nicht gespeicherte Änderungen gespeichert werden sollen, False wenn der User abgebrochen hat
+    Procedure ImportLPI(aFilename: String);
     Procedure UpdateFileDependencies();
 
     Procedure GraphboxMouseUp(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
@@ -340,7 +349,8 @@ End;
 Procedure TForm1.FormDropFiles(Sender: TObject; Const FileNames: Array Of String
   );
 Begin
-  LoadProject(FileNames[0]);
+  If length(FileNames) = 0 Then exit;
+  If StoreChanges() Then LoadProject(FileNames[0]);
 End;
 
 Procedure TForm1.FormMouseWheelDown(Sender: TObject; Shift: TShiftState;
@@ -375,14 +385,28 @@ End;
 Procedure TForm1.FormCloseQuery(Sender: TObject; Var CanClose: Boolean);
 Begin
   IniPropStorage1.WriteBoolean('Grid', MenuItem15.Checked);
-  If fProject.Changed Then Begin
-    If id_no = Application.MessageBox('Close without save, you will loose configurations. Close anyway?', 'Warning', MB_ICONQUESTION Or MB_YESNO) Then Begin
-      CanClose := false;
-      exit;
-    End;
+  If Not StoreChanges() Then Begin
+    CanClose := false;
+    exit;
   End;
   If CanClose Then Begin
     fProject.Free;
+  End;
+End;
+
+Function TForm1.StoreChanges(): Boolean;
+Begin
+  result := true;
+  If Not fProject.Changed Then exit;
+  Case Application.MessageBox(pchar('Do you want to save the changes of "' + fProject.Name + '"?'), 'Question', MB_ICONQUESTION Or MB_YESNOCANCEL) Of
+    ID_YES: Begin
+        MenuItem4Click(Nil);
+        result := Not fProject.Changed; // Im "Save as" Dialog kann auch noch abgebrochen werden
+      End;
+    ID_NO: result := true;
+  Else Begin
+      result := false;
+    End;
   End;
 End;
 
@@ -390,13 +414,10 @@ Procedure TForm1.Button1Click(Sender: TObject);
 Begin
   // Click to Load *.lpi
   form2.LoadProjectToLCL(fProject);
-  If form2.SelectLPIAndShow Then Begin
-    If form2.ModalResult = mrOK Then Begin
-      form2.GetProjectFromLCL(fProject);
-      caption := fdefcaption + ': ' + fProject.Name;
-      CalculateProject();
-    End;
+  If form2.SelectLPIAndShow And (form2.ModalResult = mrOK) Then Begin
+    form2.GetProjectFromLCL(fProject);
     HideStartupInfo;
+    CalculateProject();
   End;
 End;
 
@@ -765,8 +786,8 @@ End;
 Procedure TForm1.MenuItem2Click(Sender: TObject);
 Begin
   // New Project
-  fProject.Free;
-  fProject := TProject.Create();
+  If Not StoreChanges() Then exit;
+  fProject.Clear;
   GraphBox1.Graph.Clear;
   GraphBox1.Offset := Point(0, 0);
   ScrollBar1.Position := 0;
@@ -892,7 +913,7 @@ End;
 Procedure TForm1.MenuItem3Click(Sender: TObject);
 Begin
   // Load Project
-  If OpenDialog1.Execute Then Begin
+  If OpenDialog1.Execute And StoreChanges() Then Begin
     LoadProject(OpenDialog1.FileName);
   End;
 End;
@@ -982,7 +1003,7 @@ Procedure TForm1.MenuItem51Click(Sender: TObject);
 Begin
   // New Project with .lpi File
   MenuItem2Click(Nil);
-  Button1Click(Nil);
+  If Not fProject.Changed Then Button1Click(Nil); // Sonst wurde das Anlegen des neuen Projektes abgebrochen
 End;
 
 Procedure TForm1.MenuItem52Click(Sender: TObject);
@@ -1376,9 +1397,23 @@ Var
   n: String;
   node: TNode;
 Begin
+  aFilename := ExpandFileName(aFilename);
   If Not FileExists(aFilename) Then Begin
     showmessage('Error, could not find: ' + aFilename);
+    exit;
   End;
+  If lowercase(ExtractFileExt(aFilename)) = '.lpi' Then Begin
+    ImportLPI(aFilename);
+    exit;
+  End;
+  // Alles was kein Projekt ist ablehnen, sonst wird die Datei beim nächsten Speichern überschrieben
+  ini := TIniFile.Create(aFilename);
+  If Not ini.SectionExists('General') Then Begin
+    ini.free;
+    showmessage('Error, this is neither a FPC Understand project (.fpu) nor a Lazarus project (.lpi):' + LineEnding + aFilename);
+    exit;
+  End;
+  ini.free;
   HideStartupInfo;
   IniPropStorage1.WriteString('LastProject', aFilename);
   fProject.LoadFromFile(aFilename);
@@ -1407,6 +1442,21 @@ Begin
   ScrollBar2.Position := 0;
   ScrollBar1.Max := maxx;
   ScrollBar2.Max := maxy;
+  CalculateProject;
+End;
+
+Procedure TForm1.ImportLPI(aFilename: String);
+Begin
+  // Ein .lpi File ist kein Projekt, sondern wird in ein neues Projekt importiert
+  fProject.Clear;
+  GraphBox1.Graph.Clear;
+  GraphBox1.Offset := Point(0, 0);
+  ScrollBar1.Position := 0;
+  ScrollBar2.Position := 0;
+  fProject.Name := ExtractFileNameOnly(aFilename);
+  fProject.RootFolder := ExtractFilePath(aFilename);
+  fProject.LPISource := ExtractFileName(aFilename);
+  HideStartupInfo;
   CalculateProject;
 End;
 

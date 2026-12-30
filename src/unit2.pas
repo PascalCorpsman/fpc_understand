@@ -107,7 +107,7 @@ Implementation
 {$R *.lfm}
 
 Uses LCLVersion
-  , LCLType
+  , LCLType, LazFileUtils
   , uDOMXML
   , Unit7 // Project File Edit dialog
   , Unit12 // Question Dialog "Add search paths"
@@ -336,6 +336,7 @@ Begin
     If label6.caption = '' Then Begin
       label6.caption := ExcludeTrailingPathDelimiter(ExtractFilePath(OpenDialog1.FileName));
       label2.caption := ExtractFileName(OpenDialog1.FileName);
+      If edit1.text = Default_ProjectName Then edit1.text := ExtractFileNameOnly(OpenDialog1.FileName);
     End
     Else Begin
       label2.caption := ExtractRelativePath(IncludeTrailingPathDelimiter(Label6.Caption), OpenDialog1.FileName);
