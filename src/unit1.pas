@@ -1314,8 +1314,10 @@ Var
   f: TProjectFileInfo;
   t: Int64;
   SearchPaths: TStringlist;
+  Errors: String;
 Begin
   t := GetTickCount64;
+  Errors := '';
   fFiles := Nil;
   FileList := GetFileList(fProject.RootFolder, fProject.LPISource, RelativeFileListToAbsoluteFileList(fProject.RootFolder, fProject.Files));
   PathList := GetSearchPathList(fProject.RootFolder, fProject.LPISource, RelativePathListToAbsolutePathList(fProject.RootFolder, fProject.SearchPaths));
@@ -1338,7 +1340,7 @@ Begin
         fFiles[high(fFiles)] := f;
       End
       Else Begin
-        showmessage('Error, unable to analyce: ' + f.Filename);
+        Errors := Errors + LineEnding + f.Filename + ': ' + FPCParser.LastError;
       End;
     End;
   End;
@@ -1352,6 +1354,9 @@ Begin
   //ShowMessage(inttostr(t));
   //End;
   caption := fdefcaption + ': ' + fProject.Name + ', loaded in ' + inttostr(t) + 'ms';
+  If Errors <> '' Then Begin
+    showmessage('The following files could not be analyzed:' + Errors);
+  End;
 End;
 
 Procedure TForm1.LoadProject(aFilename: String);
