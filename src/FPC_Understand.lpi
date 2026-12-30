@@ -234,6 +234,10 @@
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
+        <Filename Value="ugraphview.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
         <Filename Value="..\Sample\Graphik\ucirclepackchart.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>

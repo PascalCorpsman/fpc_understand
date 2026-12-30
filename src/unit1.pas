@@ -87,6 +87,8 @@
 (*                      FIX: Opening a .lpi as project destroyed it on save   *)
 (*                      FIX: Callgraph and class view missed connections      *)
 (*                      FIX: Code window lost edits                           *)
+(*                      ADD: Graph with zoom, pan, highlighting of the        *)
+(*                           selected dependencies and a readable layout      *)
 (*                                                                            *)
 (* Known Bugs  : - if a project holds 2 units with the same name              *)
 (*                 the dependency graph will merge them to one                *)
@@ -112,11 +114,10 @@ Interface
 
 Uses
   Classes, SysUtils, Forms, Controls, Graphics, Dialogs, Menus, IniPropStorage,
-  StdCtrls, ugraphs, ufpc_understand, ufpcparser, LvlGraphCtrl, Types;
+  StdCtrls, ugraphs, ugraphview, ufpc_understand, ufpcparser, Types;
 
 Const
   Version = '0.36';
-  ScrollDelta = 25;
 
 Type
 
@@ -130,7 +131,7 @@ Type
     Label2: TLabel;
     MainMenu1: TMainMenu;
     MenuItem1: TMenuItem;
-    GraphBox1: TGraphBox;
+    GraphBox1: TGraphView;
     MenuItem10: TMenuItem;
     MenuItem11: TMenuItem;
     MenuItem12: TMenuItem;
@@ -250,14 +251,10 @@ Type
     Procedure MenuItem6Click(Sender: TObject);
     Procedure MenuItem8Click(Sender: TObject);
     Procedure MenuItem9Click(Sender: TObject);
-    Procedure ScrollBar1Change(Sender: TObject);
-    Procedure ScrollBar2Change(Sender: TObject);
   private
     fProject: TProject;
     fFiles: TProjectFilesInfo;
     fdefcaption: String;
-    mMovePos, mDownPos: TPoint;
-    fShowRectangle: Boolean;
 
     Procedure ShowStartupInfo;
     Procedure HideStartupInfo;
@@ -265,12 +262,12 @@ Type
     Procedure ImportLPI(aFilename: String);
     Procedure UpdateFileDependencies();
 
-    Procedure GraphboxMouseUp(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
-    Procedure GraphboxMouseMove(Sender: TObject; Shift: TShiftState; X, Y: Integer);
-    Procedure GraphboxMouseDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
-    Procedure GraphboxPaint(Sender: TObject);
     Procedure GraphboxDblClick(Sender: TObject);
-    Procedure GraphboxResize(Sender: TObject);
+    Procedure GraphboxNodesMoved(Sender: TObject);
+    Function GraphboxGetNodeHint(Sender: TObject; NodeIndex: Integer): String;
+    Function GraphboxGetNodeStripe(Sender: TObject; NodeIndex: Integer): TColor;
+    Function EdgeExists(StartNode, EndNode: Integer): Boolean;
+    Function MostComplexMethod(FileIndex: Integer): Integer; // Index in fFiles[].Methods, -1 wenn es keine gibt
     Function GetSelectedFileList(): TProjectFilesInfo;
     Function GetUnitSearchPaths(): TPathList; // Alle Ordner in denen die Units liegen können, "Absolut"
 
@@ -303,10 +300,7 @@ Uses LCLIntf, LCLType, IniFiles, Math, LazFileUtils
   , unit13 // Code Window
   ;
 
-Const
-  Grid_step = 8;
-
-  { TForm1 }
+{ TForm1 }
 
 Procedure TForm1.FormCreate(Sender: TObject);
 Var
@@ -315,8 +309,8 @@ Begin
   IniPropStorage1.IniFileName := GetAppConfigFile(false);
   fdefcaption := 'FPC Understand ver. ' + Version + ' by Corpsman';
   caption := fdefcaption;
-  fShowRectangle := false;
-  GraphBox1 := TGraphBox.Create(self);
+  DoubleBuffered := true;
+  GraphBox1 := TGraphView.Create(self);
   GraphBox1.Name := 'GraphBox1';
   GraphBox1.Parent := Self;
   GraphBox1.Top := Scale96ToForm(8);
@@ -324,17 +318,21 @@ Begin
   GraphBox1.Width := Width - Scale96ToForm(16) - ScrollBar2.Width;
   GraphBox1.Height := Height - Scale96ToForm(16) - ScrollBar1.Height;
   GraphBox1.Anchors := [akBottom, akLeft, akRight, akTop];
-  GraphBox1.Autoselect := false;
-  GraphBox1.OnMouseUp := @GraphboxMouseUp;
-  GraphBox1.OnMouseDown := @GraphboxMouseDown;
-  GraphBox1.OnMouseMove := @GraphboxMouseMove;
-  GraphBox1.OnPaint := @GraphboxPaint;
+  GraphBox1.HorzScrollBar := ScrollBar1;
+  GraphBox1.VertScrollBar := ScrollBar2;
   GraphBox1.OnDblClick := @GraphboxDblClick;
-  GraphBox1.OnResize := @GraphboxResize;
+  GraphBox1.OnNodesMoved := @GraphboxNodesMoved;
+  GraphBox1.OnGetNodeHint := @GraphboxGetNodeHint;
+  GraphBox1.OnGetNodeStripe := @GraphboxGetNodeStripe;
   GraphBox1.PopupMenu := PopupMenu1;
+  GraphBox1.AddLegend(clBlack, 'uses in interface');
+  GraphBox1.AddLegend(clRed, 'uses in implementation');
+  GraphBox1.LegendUses := 'used by the selected unit';
+  GraphBox1.LegendUsedBy := 'uses the selected unit';
   fProject := TProject.Create();
   lp := IniPropStorage1.ReadString('LastProject', '');
   MenuItem15.Checked := IniPropStorage1.ReadBoolean('Grid', true);
+  GraphBox1.Grid := MenuItem15.Checked;
   // Overrule last Project with a project that is passed as param.
   If ParamCount >= 1 Then Begin
     If FileExists(ParamStr(1)) Then Begin
@@ -357,23 +355,13 @@ End;
 Procedure TForm1.FormMouseWheelDown(Sender: TObject; Shift: TShiftState;
   MousePos: TPoint; Var Handled: Boolean);
 Begin
-  If ssCtrl In shift Then Begin
-    ScrollBar1.Position := ScrollBar1.Position + ScrollDelta;
-  End
-  Else Begin
-    ScrollBar2.Position := ScrollBar2.Position + ScrollDelta;
-  End;
+  Handled := GraphBox1.HandleMouseWheel(Shift, -1, Mouse.CursorPos);
 End;
 
 Procedure TForm1.FormMouseWheelUp(Sender: TObject; Shift: TShiftState;
   MousePos: TPoint; Var Handled: Boolean);
 Begin
-  If ssCtrl In shift Then Begin
-    ScrollBar1.Position := ScrollBar1.Position - ScrollDelta;
-  End
-  Else Begin
-    ScrollBar2.Position := ScrollBar2.Position - ScrollDelta;
-  End;
+  Handled := GraphBox1.HandleMouseWheel(Shift, 1, Mouse.CursorPos);
 End;
 
 Procedure TForm1.FormResize(Sender: TObject);
@@ -429,33 +417,10 @@ Begin
 End;
 
 Procedure TForm1.MenuItem10Click(Sender: TObject);
-Const
-  aborder = 15;
-Var
-  n: integer;
-  s, c: Double;
-  w, h, i: integer;
-  node: TNode;
 Begin
-  // Order All Nodes as Circle
-  ScrollBar1.Position := 0;
-  ScrollBar2.Position := 0;
-  n := GraphBox1.Graph.NodeCount;
-  w := GraphBox1.Width Div 2;
-  h := GraphBox1.Height Div 2;
-  For i := 0 To n - 1 Do Begin
-    SinCos(2 * pi * i / n, s, c);
-    node := GraphBox1.Graph.Node[i];
-    node.Position.x := round(w + (w - aborder) * s);
-    node.Position.Y := round(h + (h - aborder) * c);
-    If MenuItem15.Checked Then Begin
-      node.Position.x := node.Position.x - node.Position.x Mod Grid_step;
-      node.Position.Y := node.Position.Y - node.Position.Y Mod Grid_step;
-    End;
-    GraphBox1.Graph.Node[i] := node;
-  End;
-  GraphboxResize(Nil);
-  GraphBox1.Invalidate;
+  // Order all visible Nodes as Circle
+  GraphBox1.ArrangeAsCircle;
+  fProject.Change();
 End;
 
 Procedure TForm1.MenuItem11Click(Sender: TObject);
@@ -504,20 +469,12 @@ Begin
 End;
 
 Procedure TForm1.MenuItem15Click(Sender: TObject);
-Var
-  i: integer;
-  n: TNode;
 Begin
   // Enable Disable "Grid"
+  GraphBox1.Grid := MenuItem15.Checked;
   If MenuItem15.Checked Then Begin
-    For i := 0 To GraphBox1.Graph.NodeCount - 1 Do Begin
-      n := GraphBox1.Graph.Node[i];
-      n.Position.x := n.Position.x - n.Position.x Mod Grid_step;
-      n.Position.Y := n.Position.Y - n.Position.Y Mod Grid_step;
-      GraphBox1.Graph.Node[i] := n;
-    End;
+    GraphBox1.AlignToGrid;
     fProject.Change();
-    GraphBox1.Invalidate;
   End;
 End;
 
@@ -668,88 +625,16 @@ Begin
 End;
 
 Procedure TForm1.MenuItem48Click(Sender: TObject);
-
-  Function IndexInLevel(ALvlNode: TLvlGraphNode; Out ACount: Integer): Integer;
-  Var
-    l: Integer;
-  Begin
-    Result := 0;
-    ACount := 0;
-    For l := 0 To ALvlNode.Level.Count - 1 Do Begin
-      If Not ALvlNode.Level.Nodes[l].Visible Then
-        Continue;
-      Inc(ACount);
-      If l < ALvlNode.IndexInLevel Then
-        Inc(Result);
-    End;
-  End;
-
-Var
-  i, j, LvlIdx, LvlCnt, cnt, xCnt, yCnt, h, w: Integer;
-  f: Double;
-  LvlGrph: TLvlGraph;
-  LvlNode: TLvlGraphNode;
-  node: TNode;
 Begin
-  // Order All Nodes with LvlGraph
-  GraphBox1.Offset := Point(0, 0);
-  ScrollBar1.Position := 0;
-  ScrollBar2.Position := 0;
-  cnt := GraphBox1.Graph.NodeCount;
-  xCnt := GraphBox1.Width Div (DefaultDistanceX);
-  yCnt := GraphBox1.Height Div (DefaultDistanceY);
-  f := cnt / (xCnt * yCnt) * 1.5;
-  xCnt := round(xCnt * f);
-
-  LvlGrph := TLvlGraph.create;
-  // TODO: This will fail if 2 nodes have the same caption
-  For i := 0 To GraphBox1.Graph.NodeCount - 1 Do Begin
-    If GraphBox1.Graph.Node[i].Visible Then Begin
-      LvlGrph.GetNode(GraphBox1.Graph.Node[i].Caption, True);
-    End;
+  // Order All visible Nodes with LvlGraph
+  Screen.Cursor := crHourGlass;
+  Try
+    GraphBox1.ArrangeByDependency;
+  Finally
+    Screen.Cursor := crDefault;
   End;
-  For i := 0 To GraphBox1.Graph.NodeCount - 1 Do Begin
-    For j := 0 To high(GraphBox1.Graph.Node[i].Edges) Do Begin
-      If GraphBox1.Graph.Node[GraphBox1.Graph.Node[i].Edges[j].StartIndex].Visible And
-        GraphBox1.Graph.Node[GraphBox1.Graph.Node[i].Edges[j].EndIndex].Visible Then Begin
-        LvlGrph.GetEdge(
-          GraphBox1.Graph.Node[GraphBox1.Graph.Node[i].Edges[j].StartIndex].Caption,
-          GraphBox1.Graph.Node[GraphBox1.Graph.Node[i].Edges[j].EndIndex].Caption,
-          True
-          );
-      End;
-    End;
-  End;
-
-  LvlGrph.FindIndependentGraphs;
-  LvlGrph.CreateTopologicalLevels(False, True);
-  LvlGrph.MarkBackEdges;
-  LvlGrph.MinimizeEdgeLens(False);
-  LvlGrph.LimitLevelHeights(10, 0);
-  // lgesSeparate slower with bigger unit counts
-  LvlGrph.SplitLongEdges(lgesSeparate);
-  //LvlGrph.SplitLongEdges(lgesMergeTarget);
-  LvlGrph.MinimizeCrossings;
-
-  h := GraphBox1.Height Div (LvlGrph.LevelCount);
-  For i := 0 To GraphBox1.Graph.NodeCount - 1 Do Begin
-    node := GraphBox1.Graph.Node[i];
-    If Not node.Visible Then Continue;
-    LvlNode := LvlGrph.GetNode(node.Caption, False);
-    If LvlNode = Nil Then Continue;
-    LvlIdx := IndexInLevel(LvlNode, LvlCnt);
-    w := GraphBox1.Width Div (LvlCnt);
-    node.Position.x := (w Div 2) + LvlIdx * w;
-    node.Position.y := (h Div 2) + LvlNode.Level.Index * h;
-    If MenuItem15.Checked Then Begin // Align on grid if needed
-      node.Position.x := node.Position.x - node.Position.x Mod Grid_step;
-      node.Position.Y := node.Position.Y - node.Position.Y Mod Grid_step;
-    End;
-    GraphBox1.Graph.Node[i] := node;
-  End;
-  LvlGrph.Free;
+  GraphBox1.FitToWindow;
   fProject.Change();
-  GraphBox1.Invalidate;
 End;
 
 Procedure TForm1.MenuItem27Click(Sender: TObject);
@@ -789,11 +674,9 @@ Begin
   // New Project
   If Not StoreChanges() Then exit;
   fProject.Clear;
+  fFiles := Nil;
   GraphBox1.Graph.Clear;
-  GraphBox1.Offset := Point(0, 0);
-  ScrollBar1.Position := 0;
-  ScrollBar2.Position := 0;
-  GraphBox1.Invalidate;
+  GraphBox1.FitToWindow;
   caption := fdefcaption;
   IniPropStorage1.WriteString('LastProject', '');
   ShowStartupInfo;
@@ -970,20 +853,11 @@ End;
 
 Procedure TForm1.MenuItem43Click(Sender: TObject);
 Var
-  p: TPoint;
-  b: TBitmap;
   png: TPortableNetworkGraphic;
 Begin
   // Export as image
   If SaveDialog2.Execute Then Begin
-    p := GraphBox1.Graph.GetMaxDimension;
-    b := TBitmap.Create;
-    b.width := p.X + 10;
-    b.Height := p.y + 10;
-    GraphBox1.Graph.PaintTo(b.canvas, 0, 0, rect(0, 0, p.X + 10, p.y + 10));
-    png := TPortableNetworkGraphic.Create;
-    png.Assign(b);
-    b.free;
+    png := GraphBox1.RenderToPNG;
     png.SaveToFile(SaveDialog2.FileName);
     png.free;
   End;
@@ -1081,52 +955,21 @@ Begin
 End;
 
 Procedure TForm1.MenuItem9Click(Sender: TObject);
-Const
-  aborder = 15;
-Var
-  n: integer;
-  w, h, i: integer;
-  node: TNode;
 Begin
   // Center out of range nodes
-  n := GraphBox1.Graph.NodeCount;
-  w := GraphBox1.Width - 2 * aborder;
-  h := GraphBox1.Height - 2 * aborder;
-  For i := 0 To n - 1 Do Begin
-    node := GraphBox1.Graph.Node[i];
-    If (node.Position.x > w) Or (node.Position.X < aborder) Or
-      (node.Position.Y > h) Or (node.Position.y < aborder) Then Begin
-      node.Position.x := aborder + random(w);
-      node.Position.Y := aborder + random(h);
-      If MenuItem15.Checked Then Begin
-        node.Position.x := node.Position.x - node.Position.x Mod Grid_step;
-        node.Position.Y := node.Position.Y - node.Position.Y Mod Grid_step;
-      End;
-      GraphBox1.Graph.Node[i] := node;
-    End;
-  End;
-  GraphBox1.Invalidate;
-End;
-
-Procedure TForm1.ScrollBar1Change(Sender: TObject);
-Begin
-  GraphBox1.Offset := point(ScrollBar1.Position, GraphBox1.Offset.Y);
-End;
-
-Procedure TForm1.ScrollBar2Change(Sender: TObject);
-Begin
-  GraphBox1.Offset := point(GraphBox1.Offset.x, ScrollBar2.Position);
+  GraphBox1.ArrangeOutOfRange;
+  fProject.Change();
 End;
 
 Procedure TForm1.UpdateFileDependencies;
 Var
-  i, j, si, ei: Integer;
+  i, j, si, ei, OldCount, NewCount: Integer;
   n: TNode;
-  BringToScreen: Boolean;
+  NewUnits, NewExternals: TIntegerDynArray;
   //s: String;
 Begin
   // 1. Alle bisherigen als "ungültig" markieren
-  BringToScreen := GraphBox1.Graph.NodeCount = 0;
+  OldCount := GraphBox1.Graph.NodeCount;
   GraphBox1.Graph.DelallEdges;
   GraphBox1.Graph.MarkAllNodesAsNotAdded;
   // 2. Alle Beziehungen eintragen
@@ -1144,23 +987,39 @@ Begin
     End;
   End;
   // 3. Alle die nicht erneut hinzugefügt wurden fliegen wieder raus
+  NewCount := GraphBox1.Graph.NodeCount - OldCount; // Neue Knoten stehen immer am Ende
   GraphBox1.Graph.DeleteAllNodesNotMarkedAsAdded;
+  NewUnits := Nil;
+  NewExternals := Nil;
   // Alle Knoten die zwar eingetragen sind, aber nicht in der FileList stehen werden nun Grau eingefärbt, damit kann man dann gleich "Fehlkonfigurationen" sehen..
   For i := 0 To GraphBox1.Graph.NodeCount - 1 Do Begin
     n := GraphBox1.Graph.Node[i];
     If NameInList(fFiles, GraphBox1.Graph.Node[i].Name) = -1 Then Begin
-      n.Color := clSilver;
+      n.Color := ColorExternal;
+      n.Visible := false; // Hide Externals via default
+      If i >= GraphBox1.Graph.NodeCount - NewCount Then Begin
+        setlength(NewExternals, length(NewExternals) + 1);
+        NewExternals[high(NewExternals)] := i;
+      End;
     End
     Else Begin
       n.Color := clWhite;
       n.Visible := true;
+      If i >= GraphBox1.Graph.NodeCount - NewCount Then Begin
+        setlength(NewUnits, length(NewUnits) + 1);
+        NewUnits[high(NewUnits)] := i;
+      End;
     End;
     GraphBox1.Graph.Node[i] := n;
   End;
-  If BringToScreen Then Begin // Beim 1. Mal machen wir das gleich für den User ;)
-    MenuItem9Click(Nil);
+  If OldCount = 0 Then Begin // Beim 1. Mal machen wir das gleich für den User ;)
+    GraphBox1.ArrangeByDependency;
+    GraphBox1.FitToWindow;
+  End
+  Else Begin
+    GraphBox1.ArrangeBelow(NewUnits); // Alles was schon da war, bleibt wo es ist
   End;
-  GraphboxResize(Nil);
+  GraphBox1.ArrangeBelow(NewExternals);
   GraphBox1.Invalidate;
 End;
 
@@ -1195,121 +1054,76 @@ Begin
   button2.Visible := false;
 End;
 
-Procedure TForm1.GraphboxMouseDown(Sender: TObject; Button: TMouseButton;
-  Shift: TShiftState; X, Y: Integer);
-Var
-  index: Integer;
-Begin
-  x := x + GraphBox1.Offset.X;
-  y := y + GraphBox1.Offset.Y;
-  mDownPos := point(x, y);
-  mMovePos := point(x, y);
-  (*
-   * Anwahl: - Click auf nicht selectierte Node (dadurch abwahl aller anderen)
-   *         - STRG + Click auf Node (alle anderen bleiben angewählt)
-   *
-   * Abwahl: - Click ins Freie --> Alle Abwählen
-   *         - STRG + Click auf Selected --> nur eine abwählen
-   *)
-
-  If (Not (ssShift In shift)) Then Begin
-    index := GraphBox1.Graph.GetNodeIndex(x, y, GraphBox1.Canvas);
-    If (ssCtrl In Shift) And (index <> -1) Then Begin
-      If GraphBox1.Graph.Node[index].Selected Then Begin
-        GraphBox1.Graph.DeSelect(index);
-        GraphBox1.Invalidate;
-        exit; // Sonst würde der unten gleich wieder angewählt, das wollen wir hier aber nicht..
-      End
-      Else Begin
-        GraphBox1.Graph.Select(index);
-      End;
-    End
-    Else Begin
-      If (index = -1) Or (Not GraphBox1.Graph.Node[index].Selected) Then Begin
-        GraphBox1.Graph.DeSelectAll();
-      End;
-    End;
-  End;
-  GraphBox1.Graph.Select(GraphBox1.Graph.GetNodeIndex(x, y, GraphBox1.canvas));
-  GraphBox1.Invalidate;
-End;
-
-Procedure TForm1.GraphboxMouseUp(Sender: TObject; Button: TMouseButton;
-  Shift: TShiftState; X, Y: Integer);
-Begin
-  If fShowRectangle Then Begin
-    GraphBox1.Graph.SelectRectangle(mDownPos.x, mDownPos.y, mMovePos.X, mMovePos.y, GraphBox1.Canvas);
-  End;
-  fShowRectangle := false;
-  GraphBox1.Invalidate;
-End;
-
-Procedure TForm1.GraphboxMouseMove(Sender: TObject; Shift: TShiftState; X,
-  Y: Integer);
-Var
-  n: TNode;
-  i: integer;
-  bool: Boolean;
-  mxx, myy, dx, dy: Integer;
-Begin
-  x := x + GraphBox1.Offset.X;
-  y := y + GraphBox1.Offset.Y;
-  If ssleft In shift Then Begin
-    bool := false;
-    dx := mMovePos.x - x;
-    dy := mMovePos.y - y;
-    If MenuItem15.Checked Then Begin
-      mxx := dx Mod Grid_step;
-      myy := dy Mod Grid_step;
-      dx := (dx Div Grid_step) * Grid_step;
-      dy := (dy Div Grid_step) * Grid_step;
-    End
-    Else Begin
-      mxx := 0;
-      myy := 0;
-    End;
-    For i := 0 To GraphBox1.Graph.NodeCount - 1 Do Begin
-      If GraphBox1.Graph.node[i].Selected Then Begin
-        n := GraphBox1.Graph.node[i];
-        n.Position.X := n.Position.X - dx;
-        n.Position.Y := n.Position.Y - dy;
-        GraphBox1.Graph.node[i] := n;
-        fProject.Change();
-        bool := true;
-      End;
-    End;
-    mMovePos.x := x + mxx;
-    mMovePos.y := y + myy;
-    fShowRectangle := Not bool;
-    GraphBox1.Invalidate;
-  End
-  Else Begin
-    mMovePos := point(x, y);
-  End;
-End;
-
-Procedure TForm1.GraphboxPaint(Sender: TObject);
-Begin
-  If fShowRectangle Then Begin
-    GraphBox1.Canvas.Brush.Style := bsClear;
-    GraphBox1.Canvas.Pen.Color := clRed;
-    GraphBox1.Canvas.Rectangle(mDownPos.x - GraphBox1.Offset.X, mDownPos.y - GraphBox1.Offset.y, mMovePos.X - GraphBox1.Offset.X, mMovePos.y - GraphBox1.Offset.y);
-  End;
-End;
-
 Procedure TForm1.GraphboxDblClick(Sender: TObject);
 Begin
   // Popup zur Auswahl was gemacht werden soll ;)
   PopupMenu2.PopUp;
 End;
 
-Procedure TForm1.GraphboxResize(Sender: TObject);
-Var
-  p: TPoint;
+Procedure TForm1.GraphboxNodesMoved(Sender: TObject);
 Begin
-  p := GraphBox1.Graph.GetMaxDimension;
-  ScrollBar1.max := p.X;
-  ScrollBar2.max := p.y;
+  fProject.Change();
+End;
+
+Function TForm1.GraphboxGetNodeHint(Sender: TObject; NodeIndex: Integer): String;
+Var
+  index, i, UsedBy: Integer;
+Begin
+  result := '';
+  UsedBy := 0;
+  For i := 0 To GraphBox1.Graph.NodeCount - 1 Do Begin
+    If (i <> NodeIndex) And EdgeExists(i, NodeIndex) Then inc(UsedBy);
+  End;
+  index := NameInList(fFiles, GraphBox1.Graph.GetNodeName(NodeIndex));
+  If index = -1 Then Begin
+    result := GraphBox1.Graph.GetNodeName(NodeIndex) + ' (not part of the project)' + LineEnding +
+      'used by ' + inttostr(UsedBy) + ' units';
+    exit;
+  End;
+  i := MostComplexMethod(index);
+  result := fFiles[index].Filename + LineEnding +
+    format('%d lines, %d methods, %d classes', [fFiles[index].FileInfo.NumberOfTotalLines, length(fFiles[index].Methods), length(fFiles[index].FileInfo.aClasses)]) + LineEnding +
+    format('uses %d units, used by %d units', [length(GraphBox1.Graph.GetNodeClientList(NodeIndex)), UsedBy]);
+  If i <> -1 Then Begin
+    result := result + LineEnding +
+      format('highest complexity: %d (%s)', [fFiles[index].Methods[i].CC, fFiles[index].Methods[i].Name]);
+  End;
+End;
+
+Function TForm1.GraphboxGetNodeStripe(Sender: TObject; NodeIndex: Integer): TColor;
+Var
+  index, i: Integer;
+Begin
+  result := clNone;
+  index := NameInList(fFiles, GraphBox1.Graph.GetNodeName(NodeIndex));
+  If index = -1 Then exit;
+  i := MostComplexMethod(index);
+  If i <> -1 Then result := CCToColor(fProject.CCColors, fFiles[index].Methods[i].CC);
+End;
+
+Function TForm1.EdgeExists(StartNode, EndNode: Integer): Boolean;
+Var
+  i: Integer;
+  list: TBoundArray;
+Begin
+  result := false;
+  list := GraphBox1.Graph.GetNodeClientList(StartNode);
+  For i := 0 To high(list) Do Begin
+    If list[i] = EndNode Then Begin
+      result := true;
+      exit;
+    End;
+  End;
+End;
+
+Function TForm1.MostComplexMethod(FileIndex: Integer): Integer;
+Var
+  i: Integer;
+Begin
+  result := -1;
+  For i := 0 To high(fFiles[FileIndex].Methods) Do Begin
+    If (result = -1) Or (fFiles[FileIndex].Methods[i].CC > fFiles[FileIndex].Methods[result].CC) Then result := i;
+  End;
 End;
 
 Function TForm1.GetUnitSearchPaths: TPathList;
@@ -1387,7 +1201,6 @@ Begin
   SearchPaths.free;
   FPCParser.free;
   UpdateFileDependencies;
-  MenuItem11Click(Nil); // Hide Externals via default
   t := GetTickCount64 - t;
   //t := t Div 1000;
   //If t > 2 Then Begin
@@ -1403,7 +1216,7 @@ Procedure TForm1.LoadProject(aFilename: String);
 Var
   ini: TIniFile;
   index, i: Integer;
-  maxx, maxy, x, y: LongInt;
+  x, y: LongInt;
   n: String;
   node: TNode;
 Begin
@@ -1430,8 +1243,6 @@ Begin
   // Laden der der Knoten Informationen
   ini := TIniFile.Create(aFilename);
   GraphBox1.Graph.Clear;
-  maxx := 0;
-  maxy := 0;
   For i := 0 To ini.ReadInteger('Nodes', 'Count', 0) - 1 Do Begin
     x := ini.ReadInteger('Nodes', 'Node' + inttostr(i) + 'X', 0);
     y := ini.ReadInteger('Nodes', 'Node' + inttostr(i) + 'Y', 0);
@@ -1442,17 +1253,11 @@ Begin
     node.Position.X := x;
     node.Position.Y := y;
     GraphBox1.Graph.Node[index] := node;
-    maxx := max(maxx, x);
-    maxy := max(maxy, y);
   End;
   ini.free;
   caption := fdefcaption + ': ' + fProject.Name;
-  GraphBox1.Offset := point(0, 0);
-  ScrollBar1.Position := 0;
-  ScrollBar2.Position := 0;
-  ScrollBar1.Max := maxx;
-  ScrollBar2.Max := maxy;
   CalculateProject;
+  GraphBox1.FitToWindow(0.5);
 End;
 
 Procedure TForm1.ImportLPI(aFilename: String);
@@ -1460,9 +1265,6 @@ Begin
   // Ein .lpi File ist kein Projekt, sondern wird in ein neues Projekt importiert
   fProject.Clear;
   GraphBox1.Graph.Clear;
-  GraphBox1.Offset := Point(0, 0);
-  ScrollBar1.Position := 0;
-  ScrollBar2.Position := 0;
   fProject.Name := ExtractFileNameOnly(aFilename);
   fProject.RootFolder := ExtractFilePath(aFilename);
   fProject.LPISource := ExtractFileName(aFilename);

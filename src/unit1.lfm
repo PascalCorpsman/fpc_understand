@@ -24,7 +24,6 @@ object Form1: TForm1
     Anchors = [akLeft, akRight, akBottom]
     PageSize = 0
     TabOrder = 0
-    OnChange = ScrollBar1Change
   end
   object ScrollBar2: TScrollBar
     Left = 744
@@ -35,7 +34,6 @@ object Form1: TForm1
     Kind = sbVertical
     PageSize = 0
     TabOrder = 1
-    OnChange = ScrollBar2Change
   end
   object Label1: TLabel
     Left = 304

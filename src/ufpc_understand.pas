@@ -181,6 +181,8 @@ Function RelativePathListToAbsolutePathList(RootFolder: String; PathList: TPathL
 
 Function NameInList(Const List: TProjectFilesInfo; aName: String): integer; // Wenn nicht enthalten = -1, sonst der Index ni List
 
+Function CCToColor(Const Colors: TCCColors; CC: Integer): TColor; // Die Farbe der Stufe in die CC fällt
+
 Procedure Nop();
 
 (*
@@ -236,6 +238,22 @@ Uses IniFiles, Dialogs, LazFileUtils, LCLType, forms;
 Procedure Nop;
 Begin
 
+End;
+
+Function CCToColor(Const Colors: TCCColors; CC: Integer): TColor;
+Begin
+  If CC <= Colors.LevelGood Then Begin
+    result := Colors.ColorGood;
+  End
+  Else If CC <= Colors.LevelModerate Then Begin
+    result := Colors.ColorModerate;
+  End
+  Else If CC <= Colors.LevelComplex Then Begin
+    result := Colors.ColorComplex;
+  End
+  Else Begin
+    result := Colors.ColorUnstable;
+  End;
 End;
 
 Function DeSerialize(Value: String): String;
