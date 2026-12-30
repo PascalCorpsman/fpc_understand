@@ -22,6 +22,7 @@ Uses
   Classes, SysUtils, Graphics, uDOMXML, ufpcparser;
 
 Const
+  Default_ProjectName = 'New Project';
   Default_CCLevelGood = 10;
   Default_CCLevelGoodColor = clGreen;
   Default_CCLevelModerate = 20;
@@ -219,6 +220,12 @@ Function RemoveFileFromLPIFile(Const LPIRoot: String; Const LPIFile: TDOMXML; Fi
  * Gibt den Pathdelim zurück, oder OS.Pathdelim wenn keiner vorhanden ist.
  *)
 Function GetPathDelimFromLPIFile(Const LPIFile: TDOMXML): String;
+
+(*
+ * Lesen / Schreiben von "IsPartOfProject" passend zur Version der .lpi Datei
+ *)
+Function GetIsPartOfProject(Const LPIFile: TDOMXML; Const UnitFile: TDomNode): Boolean;
+Procedure SetIsPartOfProject(Const LPIFile: TDOMXML; Const UnitFile: TDomNode; Value: Boolean);
 
 Function ExportCommentsAsCSV(Comments: TLineComments; Filename: String): Boolean;
 
@@ -429,6 +436,48 @@ Begin
   End;
 End;
 
+(*
+ * Ab Version 13 gillt eine Datei ohne "IsPartOfProject" als Teil des Projektes, davor nicht.
+ *)
+
+Function LPIDefaultIsPartOfProject(Const LPIFile: TDOMXML): Boolean;
+Var
+  VersionNode: TDomNode;
+Begin
+  result := false;
+  VersionNode := lpiFile.DocumentElement.FindPath('CONFIG.ProjectOptions.Version');
+  If assigned(VersionNode) Then Begin
+    result := strtointdef(VersionNode.AttributeValue['Value'], -1) >= 13;
+  End;
+End;
+
+Function GetIsPartOfProject(Const LPIFile: TDOMXML; Const UnitFile: TDomNode): Boolean;
+Var
+  ip: TDomNode;
+Begin
+  ip := UnitFile.FindNode('IsPartOfProject');
+  If assigned(ip) Then Begin
+    result := lowercase(ip.AttributeValue['Value']) = 'true';
+  End
+  Else Begin
+    result := LPIDefaultIsPartOfProject(LPIFile);
+  End;
+End;
+
+Procedure SetIsPartOfProject(Const LPIFile: TDOMXML; Const UnitFile: TDomNode; Value: Boolean);
+Var
+  ip: TDomNode;
+Begin
+  ip := UnitFile.FindNode('IsPartOfProject');
+  If (Not Value) And (Not LPIDefaultIsPartOfProject(LPIFile)) Then Begin
+    ip.free; // So macht das Lazarus bis Version 12 auch
+  End
+  Else Begin
+    If Not assigned(ip) Then ip := UnitFile.AddChild('IsPartOfProject', '');
+    ip.AttributeValue['Value'] := BoolToStr(Value, 'True', 'False');
+  End;
+End;
+
 Procedure FixLPIUnitCounts(Const LPIFile: TDOMXML);
 Var
   index: Integer;
@@ -451,7 +500,7 @@ Function AddFileToLPIFile(Const LPIRoot: String; Const LPIFile: TDOMXML;
   Filename: String): integer;
 Var
   PDelim, FilePath, Value: String;
-  units, unitfile, IsPartOf, FilenameNode, CompilerOptions, Config,
+  units, unitfile, FilenameNode, CompilerOptions, Config,
     SearchPaths, OtherUnitFiles: TDomNode;
   spa: TStringArray;
   found: Boolean;
@@ -476,8 +525,7 @@ Begin
   result := 0;
   While assigned(unitfile) Do Begin
     If unitfile.FindNode('Filename').AttributeValue['Value'] = Filename Then Begin
-      IsPartOf := unitfile.AddChild('IsPartOfProject', '');
-      IsPartOf.AddAttribute('Value', 'True');
+      SetIsPartOfProject(LPIFile, unitfile, true);
       exit;
     End;
     unitfile := units.NextSibling;
@@ -487,8 +535,7 @@ Begin
   unitfile := units.AddChild('Unit', '');
   FilenameNode := unitfile.AddChild('Filename', '');
   FilenameNode.AddAttribute('Value', Filename);
-  IsPartOf := unitfile.AddChild('IsPartOfProject', '');
-  IsPartOf.AddAttribute('Value', 'True');
+  SetIsPartOfProject(LPIFile, unitfile, true);
   FixLPIUnitCounts(LPIFile);
   // 2. ggf. in die Suchpfade aufnehmen.
   FilePath := ExcludeTrailingPathDelimiter(ExtractFilePath(Filename));
@@ -533,7 +580,7 @@ End;
 Function RemoveFileFromLPIFile(Const LPIRoot: String; Const LPIFile: TDOMXML;
   Filename: String): TRemoveResult;
 Var
-  units, unitfile, fn, OtherUnitFiles, IsPartOfProject: TDomNode;
+  units, unitfile, fn, OtherUnitFiles: TDomNode;
   PDelim, FilePath, fp, s: String;
   Found: Boolean;
   spa: TStringArray;
@@ -555,9 +602,8 @@ Begin
   unitfile := units.FirstChild;
   While assigned(unitfile) Do Begin
     If unitfile.FindNode('Filename').AttributeValue['Value'] = Filename Then Begin
-      IsPartOfProject := unitfile.FindNode('IsPartOfProject');
-      If assigned(IsPartOfProject) Then Begin
-        IsPartOfProject.free; // Wir löschen nur den "isPartOfPart" -> Es bleibt drin, wird aber deaktiviert
+      If GetIsPartOfProject(LPIFile, unitfile) Then Begin
+        SetIsPartOfProject(LPIFile, unitfile, false); // Es bleibt drin, wird aber deaktiviert
         result := rrdeactivated;
       End
       Else Begin
@@ -602,7 +648,7 @@ Begin
         ExtractFileNameOnly(FileName) +
         '" not used anymore, remove it?'), 'Question', MB_ICONQUESTION Or MB_YESNO)) Then Begin
         s := '';
-        For i := 0 To high(spa) - 1 Do Begin
+        For i := 0 To high(spa) Do Begin
           If i <> index Then Begin
             If s <> '' Then s := s + ';';
             s := s + spa[i];
@@ -787,6 +833,10 @@ Begin
    * RelativeName = ..\..\temp
    * Erg: d:\Temp
    *)
+  If FilenameIsAbsolute(RelativeName) Then Begin
+    result := RelativeName; // z.B. unter Windows eine Datei auf einem anderen Laufwerk
+    exit;
+  End;
   result := IncludeTrailingPathDelimiter(BaseName) + RelativeName;
   i := pos('..', result);
   (*
@@ -872,7 +922,7 @@ Var
   lpiVersion, i, j: Integer;
   lpi: TDOMXML;
   uf, lpiRootFolder, f, nf: String;
-  ip, fn, units, unitfile, VersionNode: TDomNode;
+  fn, units, unitfile, VersionNode: TDomNode;
 Begin
   result := Nil;
   // 1. Alle Dateien die nicht aus dem LPIFile kommen direkt übernehmen
@@ -909,14 +959,8 @@ Begin
       fn := unitfile.FindNode('Filename');
       f := '';
       If assigned(fn) Then f := fn.AttributeValue['Value'];
-      ip := unitfile.FindNode('IsPartOfProject');
-      If assigned(ip) Then Begin // Wenn die Datei nicht Teil des Projektes ist, Platt machen.
-        If lowercase(ip.AttributeValue['Value']) <> 'true' Then f := '';
-      End
-      Else Begin
-        // Ab lpiVersion 13 ist ein Nicht vorhanden sein = true
-        If lpiVersion < 13 Then f := '';
-      End;
+      // Wenn die Datei nicht Teil des Projektes ist, Platt machen.
+      If Not GetIsPartOfProject(lpi, unitfile) Then f := '';
       (*
        * Nur offensichtliche Code Files zu lassen
        *)
@@ -963,7 +1007,7 @@ Begin
       result[high(result)].Path := PathList[i].Path;
     End;
   End;
-  // 2. die aus dem Projekt übernehmen
+  // 2. die aus dem Projekt übernehmen, diese sind relativ zum .lpi File, nicht zum RootFolder
   nf := ConcatRelativePath(RootFolder, LPIFile);
   If Not FileExists(nf) Then exit;
   sa := GetSearchPathsFromLPIFile(nf);
@@ -971,7 +1015,7 @@ Begin
   setlength(result, cnt + length(sa));
   For i := 0 To high(sa) Do Begin
     result[cnt + i].FromLPI := true;
-    result[cnt + i].Path := ConcatRelativePath(RootFolder, IncludeTrailingPathDelimiter(sa[i]));
+    result[cnt + i].Path := ConcatRelativePath(ExtractFilePath(nf), IncludeTrailingPathDelimiter(sa[i]));
   End;
 End;
 
@@ -994,7 +1038,7 @@ Begin
   fFilename := '';
   fChanged := false;
   // General
-  fGeneral.ProjectName := 'New Project';
+  fGeneral.ProjectName := Default_ProjectName;
   // FFIles
   fFiles.LPISource := '';
   fFiles.RootFolder := '';

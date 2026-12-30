@@ -828,7 +828,7 @@ Var
   lpiFilename: String;
 Begin
   // Add Selected node to lpi file
-  lpiFilename := IncludeTrailingPathDelimiter(fProject.RootFolder) + fProject.LPISource;
+  lpiFilename := ConcatRelativePath(fProject.RootFolder, fProject.LPISource);
   LPIFile := TDOMXML.Create;
   If Not LPIFile.LoadFromFile(lpiFilename) Then Begin
     LPIFile.free;
@@ -853,7 +853,7 @@ Begin
           End;
         End;
         If fn <> '' Then Begin
-          If AddFileToLPIFile(fProject.RootFolder, LPIFile, fn) = -1 Then Begin
+          If AddFileToLPIFile(ExtractFilePath(lpiFilename), LPIFile, fn) = -1 Then Begin
             NeedStore := false; // Ein Fehler wir speichern nix !
           End;
         End
@@ -872,7 +872,7 @@ Begin
     For i := 0 To high(aList) Do Begin
       fn := aList[i].Filename;
       fn := ConcatRelativePath(fProject.RootFolder, fn);
-      If AddFileToLPIFile(fProject.RootFolder, LPIFile, fn) = -1 Then Begin
+      If AddFileToLPIFile(ExtractFilePath(lpiFilename), LPIFile, fn) = -1 Then Begin
         NeedStore := false; // Ein Fehler wir speichern nix !
       End;
     End;
@@ -899,7 +899,7 @@ End;
 
 Procedure TForm1.MenuItem42Click(Sender: TObject);
 Var
-  lpiFilename, fn: String;
+  lpiFilename, fn, s: String;
   LPIFile: TDOMXML;
   NeedStore: Boolean;
   aList: TProjectFilesInfo;
@@ -909,8 +909,16 @@ Begin
   aList := GetSelectedFileList();
   If aList = fFiles Then Begin
     showmessage('Nothing valid selected.');
+    exit; // Sonst würden alle Dateien aus dem .lpi File entfernt
   End;
-  lpiFilename := IncludeTrailingPathDelimiter(fProject.RootFolder) + fProject.LPISource;
+  s := '';
+  For i := 0 To high(aList) Do Begin
+    s := s + LineEnding + aList[i].Filename;
+  End;
+  If id_yes <> Application.MessageBox(pchar('Do you really want to remove the following files from the .lpi file?' + LineEnding + s), 'Question', MB_ICONQUESTION Or MB_YESNO) Then Begin
+    exit;
+  End;
+  lpiFilename := ConcatRelativePath(fProject.RootFolder, fProject.LPISource);
   LPIFile := TDOMXML.Create;
   If Not LPIFile.LoadFromFile(lpiFilename) Then Begin
     LPIFile.free;
@@ -921,7 +929,8 @@ Begin
   For i := 0 To high(aList) Do Begin
     fn := aList[i].Filename;
     fn := ConcatRelativePath(fProject.RootFolder, fn);
-    If RemoveFileFromLPIFile(fProject.RootFolder, LPIFile, fn) = rrError Then Begin
+    If RemoveFileFromLPIFile(ExtractFilePath(lpiFilename), LPIFile, fn) = rrError Then Begin
+      showmessage('Error, "' + aList[i].Filename + '" is not listed in the .lpi file, nothing was changed.');
       NeedStore := false; // Ein Fehler wir speichern nix !
     End;
   End;

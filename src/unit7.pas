@@ -74,7 +74,7 @@ End;
 
 Procedure TForm7.Button1Click(Sender: TObject);
 Var
-  units, unitfile, ip: TDomNode;
+  units, unitfile: TDomNode;
   index: integer;
 Begin
   // OK
@@ -86,18 +86,8 @@ Begin
     If CheckListBox1.Items.Count <= index Then Begin
       Raise exception.Create('Error invalid index in Array.');
     End;
-    If CheckListBox1.Checked[index] Then Begin
-      // Is Part = True und rein !
-      ip := unitfile.FindNode('IsPartOfProject');
-      If Not assigned(ip) Then Begin
-        ip := unitfile.AddChild('IsPartOfProject', '');
-      End;
-      ip.AttributeValue['Value'] := 'True';
-    End
-    Else Begin
-      // Is part = False oder raus werfen
-      ip := unitfile.FindNode('IsPartOfProject');
-      If assigned(ip) Then ip.free;
+    If GetIsPartOfProject(lpiFile, unitfile) <> CheckListBox1.Checked[index] Then Begin
+      SetIsPartOfProject(lpiFile, unitfile, CheckListBox1.Checked[index]);
     End;
     unitfile := units.NextSibling;
     inc(index);
@@ -163,9 +153,8 @@ End;
 
 Procedure TForm7.LoadLPIFile(aFilename: String);
 Var
-  units, unitfile, fn, ip: TDomNode;
+  units, unitfile, fn: TDomNode;
   f: String;
-  isPart: Boolean;
 Begin
   ProjectPathDelim := '/';
   fFilename := aFilename;
@@ -179,16 +168,8 @@ Begin
     fn := unitfile.FindNode('Filename');
     If assigned(fn) Then Begin
       f := fn.AttributeValue['Value'];
-      ip := unitfile.FindNode('IsPartOfProject');
-      isPart := true;
-      If assigned(ip) Then Begin
-        If lowercase(ip.AttributeValue['Value']) <> 'true' Then isPart := false;
-      End
-      Else Begin
-        isPart := false;
-      End;
       CheckListBox1.items.add(f);
-      CheckListBox1.Checked[CheckListBox1.Items.Count - 1] := isPart;
+      CheckListBox1.Checked[CheckListBox1.Items.Count - 1] := GetIsPartOfProject(lpiFile, unitfile);
     End;
     unitfile := units.NextSibling;
   End;

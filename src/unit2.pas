@@ -164,7 +164,7 @@ Var
   i: Integer;
   p, lpiFile, val, PDelim: String;
   DOMLPIFile: TDOMXML;
-  SearchPaths, OtherUnitFiles: TDomNode;
+  CompilerOptions, SearchPaths, OtherUnitFiles: TDomNode;
 Begin
   For i := 0 To high(fpathList) Do Begin
     If IncludeTrailingPathDelimiter(fpathList[i].Path) = IncludeTrailingPathDelimiter(Searchpath) Then Begin
@@ -189,11 +189,19 @@ Begin
       DOMLPIFile := TDOMXML.Create;
       DOMLPIFile.LoadFromFile(lpiFile);
       PDelim := GetPathDelimFromLPIFile(DOMLPIFile);
-      p := ExcludeTrailingPathDelimiter(form12.Label2.caption);
+      // Im .lpi File sind alle Pfade relativ zum .lpi File
+      p := ExcludeTrailingPathDelimiter(ExtractRelativePath(ExtractFilePath(lpiFile), IncludeTrailingPathDelimiter(Searchpath)));
       If PathDelim <> PDelim Then Begin
         p := StringReplace(p, PathDelim, PDelim, [rfReplaceAll]);
       End;
       SearchPaths := DOMLPIFile.DocumentElement.FindPath('CONFIG.CompilerOptions.SearchPaths');
+      If Not assigned(SearchPaths) Then Begin // Ein Projekt mit nur Standardeinstellungen hat diese Knoten nicht
+        CompilerOptions := DOMLPIFile.DocumentElement.FindPath('CONFIG.CompilerOptions');
+        If Not assigned(CompilerOptions) Then Begin
+          CompilerOptions := DOMLPIFile.DocumentElement.FindPath('CONFIG').AddChild('CompilerOptions', '');
+        End;
+        SearchPaths := CompilerOptions.AddChild('SearchPaths', '');
+      End;
       OtherUnitFiles := SearchPaths.FindPath('OtherUnitFiles');
       If assigned(OtherUnitFiles) Then Begin
         val := OtherUnitFiles.AttributeValue['Value'];
@@ -204,6 +212,7 @@ Begin
         OtherUnitFiles := SearchPaths.AddChild('OtherUnitFiles', '');
         OtherUnitFiles.AddAttribute('Value', p);
       End;
+      DOMLPIFile.Indent := '  ';
       DOMLPIFile.SaveToFile(lpiFile);
       DOMLPIFile.Free;
     End
@@ -244,13 +253,17 @@ Begin
     lpiFile := ConcatRelativePath(Label6.Caption, Label2.Caption);
     DOMLPIFile := TDOMXML.Create;
     DOMLPIFile.LoadFromFile(lpiFile);
+    // So umrechnen, wie es im .lpi File steht
+    p := ExcludeTrailingPathDelimiter(ExtractRelativePath(ExtractFilePath(lpiFile), IncludeTrailingPathDelimiter(fpathList[ListBox1.ItemIndex].Path)));
+    p := StringReplace(p, PathDelim, GetPathDelimFromLPIFile(domLPIFile), [rfReplaceAll]);
     found := false;
     units := DOMLPIFile.DocumentElement.FindPath('CONFIG.ProjectOptions.units');
     unitfile := Nil;
     If assigned(units) Then unitfile := units.FirstChild;
     While assigned(unitfile) Do Begin
       fn := unitfile.FindNode('Filename');
-      fp := ExcludeTrailingPathDelimiter(ExtractFilePath(fn.AttributeValue['Value']));
+      fp := '';
+      If assigned(fn) Then fp := ExcludeTrailingPathDelimiter(ExtractFilePath(fn.AttributeValue['Value']));
       unitfile := units.NextSibling;
       If p = fp Then Begin
         found := true;
@@ -289,6 +302,7 @@ Begin
     Else Begin
       OtherUnitFiles.Free;
     End;
+    DOMLPIFile.Indent := '  ';
     DOMLPIFile.SaveToFile(lpiFile);
     DOMLPIFile.Free;
   End
