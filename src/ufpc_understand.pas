@@ -182,7 +182,10 @@ Function RelativePathListToAbsolutePathList(RootFolder: String; PathList: TPathL
 
 Function NameInList(Const List: TProjectFilesInfo; aName: String): integer; // Wenn nicht enthalten = -1, sonst der Index ni List
 
+Function CCToLevel(Const Colors: TCCColors; CC: Integer): Integer; // Die Stufe in die CC fällt, 0 = gut .. 3 = sehr schlecht
 Function CCToColor(Const Colors: TCCColors; CC: Integer): TColor; // Die Farbe der Stufe in die CC fällt
+Function CCLevelToColor(Const Colors: TCCColors; Level: Integer): TColor;
+Function CCLevelToString(Const Colors: TCCColors; Level: Integer): String; // z.B. "11 - 20 moderate risk"
 
 Procedure Nop();
 
@@ -241,19 +244,40 @@ Begin
 
 End;
 
+Function CCToLevel(Const Colors: TCCColors; CC: Integer): Integer;
+Begin
+  If CC <= Colors.LevelGood Then exit(0);
+  If CC <= Colors.LevelModerate Then exit(1);
+  If CC <= Colors.LevelComplex Then exit(2);
+  result := 3;
+End;
+
 Function CCToColor(Const Colors: TCCColors; CC: Integer): TColor;
 Begin
-  If CC <= Colors.LevelGood Then Begin
-    result := Colors.ColorGood;
-  End
-  Else If CC <= Colors.LevelModerate Then Begin
-    result := Colors.ColorModerate;
-  End
-  Else If CC <= Colors.LevelComplex Then Begin
-    result := Colors.ColorComplex;
-  End
+  result := CCLevelToColor(Colors, CCToLevel(Colors, CC));
+End;
+
+Function CCLevelToColor(Const Colors: TCCColors; Level: Integer): TColor;
+Begin
+  Case Level Of
+    0: result := Colors.ColorGood;
+    1: result := Colors.ColorModerate;
+    2: result := Colors.ColorComplex;
   Else Begin
-    result := Colors.ColorUnstable;
+      result := Colors.ColorUnstable;
+    End;
+  End;
+End;
+
+Function CCLevelToString(Const Colors: TCCColors; Level: Integer): String;
+Begin
+  Case Level Of
+    0: result := format('1 - %d little risk', [Colors.LevelGood]);
+    1: result := format('%d - %d moderate risk', [Colors.LevelGood + 1, Colors.LevelModerate]);
+    2: result := format('%d - %d high risk', [Colors.LevelModerate + 1, Colors.LevelComplex]);
+  Else Begin
+      result := format('> %d very high risk', [Colors.LevelComplex]);
+    End;
   End;
 End;
 

@@ -20,7 +20,7 @@ Interface
 
 Uses
   Classes, SysUtils, Forms, Controls, Graphics, Dialogs, StdCtrls, ComCtrls,
-  Menus, laz.VirtualTrees, ufpc_understand;
+  Menus, ExtCtrls, LCLType, laz.VirtualTrees, ufpc_understand;
 
 Type
 
@@ -44,14 +44,21 @@ Type
 
   TForm3 = Class(TForm)
     Button1: TButton;
+    Edit1: TEdit;
     LazVirtualStringTree1: TLazVirtualStringTree;
     MenuItem1: TMenuItem;
     MenuItem2: TMenuItem;
+    MenuItem3: TMenuItem;
+    MenuItem4: TMenuItem;
+    Panel1: TPanel;
     PopupMenu1: TPopupMenu;
     SaveDialog1: TSaveDialog;
     StatusBar1: TStatusBar;
     Procedure Button1Click(Sender: TObject);
+    Procedure Edit1Change(Sender: TObject);
+    Procedure Edit1KeyDown(Sender: TObject; Var Key: Word; Shift: TShiftState);
     Procedure FormCreate(Sender: TObject);
+    Procedure FormShow(Sender: TObject);
     Procedure FormDestroy(Sender: TObject);
     Procedure LazVirtualStringTree1DblClick(Sender: TObject);
     Procedure LazVirtualStringTree1FreeNode(Sender: TBaseVirtualTree;
@@ -61,11 +68,19 @@ Type
     Procedure LazVirtualStringTree1GetText(Sender: TBaseVirtualTree;
       Node: PVirtualNode; Column: TColumnIndex; TextType: TVSTTextType;
       Var CellText: String);
+    Procedure LazVirtualStringTree1KeyDown(Sender: TObject; Var Key: Word;
+      Shift: TShiftState);
+    Procedure LazVirtualStringTree1PaintText(Sender: TBaseVirtualTree;
+      Const TargetCanvas: TCanvas; Node: PVirtualNode; Column: TColumnIndex;
+      TextType: TVSTTextType);
     Procedure MenuItem1Click(Sender: TObject);
+    Procedure MenuItem3Click(Sender: TObject);
+    Procedure MenuItem4Click(Sender: TObject);
   private
     CSV_export: TStringList;
     fList: TProjectFilesInfo; // Das wird aktuell noch nicht verwendet, könnte aber
     fProject: TProject;
+    Procedure SearchClass(SearchNext: Boolean); // Sucht Edit1.Text, SearchNext = True -> weiter ab dem gerade angewählten
   public
     Function LoadClasses(aList: TProjectFilesInfo; Project: TProject): Boolean;
   End;
@@ -293,10 +308,58 @@ End;
 
 Procedure TForm3.FormCreate(Sender: TObject);
 Begin
-  caption := 'Class info';
-  button1.Align := alBottom;
-  LazVirtualStringTree1.Align := alClient;
+  caption := 'Class hierarchy';
+  LazVirtualStringTree1.TreeOptions.SelectionOptions := LazVirtualStringTree1.TreeOptions.SelectionOptions + [toFullRowSelect];
+  LazVirtualStringTree1.TreeOptions.MiscOptions := LazVirtualStringTree1.TreeOptions.MiscOptions - [toToggleOnDblClick]; // Der Doppelklick öffnet den Code
   CSV_export := TStringList.Create;
+End;
+
+Procedure TForm3.FormShow(Sender: TObject);
+Begin
+  LazVirtualStringTree1.SetFocus;
+End;
+
+Procedure TForm3.SearchClass(SearchNext: Boolean);
+Var
+  n: PVirtualNode;
+  s: String;
+  i: Integer;
+  aData: PNodeData;
+Begin
+  s := LowerCase(Edit1.Text);
+  If s = '' Then exit;
+  n := LazVirtualStringTree1.GetFirstSelected();
+  If SearchNext And assigned(n) Then n := LazVirtualStringTree1.GetNext(n);
+  For i := 0 To LazVirtualStringTree1.TotalCount Do Begin // Einmal komplett rum
+    If Not assigned(n) Then n := LazVirtualStringTree1.GetFirst();
+    If Not assigned(n) Then break;
+    aData := LazVirtualStringTree1.GetNodeData(n);
+    If pos(s, LowerCase(aData^.Columns[0])) <> 0 Then Begin
+      LazVirtualStringTree1.ClearSelection;
+      LazVirtualStringTree1.FocusedNode := n;
+      LazVirtualStringTree1.Selected[n] := true;
+      LazVirtualStringTree1.ScrollIntoView(n, true);
+      Edit1.Font.Color := clDefault;
+      exit;
+    End;
+    n := LazVirtualStringTree1.GetNext(n);
+  End;
+  Edit1.Font.Color := clRed; // Nichts gefunden
+End;
+
+Procedure TForm3.Edit1Change(Sender: TObject);
+Begin
+  Edit1.Font.Color := clDefault;
+  SearchClass(false);
+End;
+
+Procedure TForm3.Edit1KeyDown(Sender: TObject; Var Key: Word;
+  Shift: TShiftState);
+Begin
+  If Key = VK_RETURN Then Begin
+    SearchClass(true);
+    Key := 0;
+  End;
 End;
 
 Procedure TForm3.FormDestroy(Sender: TObject);
@@ -319,8 +382,33 @@ Begin
         //adata^.Columns[1] := Root^.RootElement.FileName;
         //adata^.Columns[2] := Root^.RootElement.Line;
         Form13.OpenFile(fProject, adata^.Columns[1], strtointdef(adata^.Columns[2], -1));
+      End
+      Else Begin
+        LazVirtualStringTree1.Expanded[n] := Not LazVirtualStringTree1.Expanded[n]; // Gehört nicht zum Projekt
       End;
     End;
+  End;
+End;
+
+Procedure TForm3.LazVirtualStringTree1KeyDown(Sender: TObject; Var Key: Word;
+  Shift: TShiftState);
+Begin
+  If Key = VK_RETURN Then Begin
+    LazVirtualStringTree1DblClick(Nil);
+    Key := 0;
+  End;
+End;
+
+Procedure TForm3.LazVirtualStringTree1PaintText(Sender: TBaseVirtualTree;
+  Const TargetCanvas: TCanvas; Node: PVirtualNode; Column: TColumnIndex;
+  TextType: TVSTTextType);
+Var
+  aData: PNodeData;
+Begin
+  // Klassen die nicht zum Projekt gehören
+  aData := LazVirtualStringTree1.GetNodeData(Node);
+  If (length(aData^.Columns) >= 2) And (aData^.Columns[1] = '') And (Not (vsSelected In Node^.States)) Then Begin
+    TargetCanvas.Font.Color := clGrayText;
   End;
 End;
 
@@ -360,6 +448,18 @@ Begin
   If SaveDialog1.Execute Then Begin
     CSV_export.SaveToFile(SaveDialog1.FileName);
   End;
+End;
+
+Procedure TForm3.MenuItem3Click(Sender: TObject);
+Begin
+  // Expand all
+  LazVirtualStringTree1.FullExpand();
+End;
+
+Procedure TForm3.MenuItem4Click(Sender: TObject);
+Begin
+  // Collapse all
+  LazVirtualStringTree1.FullCollapse();
 End;
 
 Function TForm3.LoadClasses(aList: TProjectFilesInfo; Project: TProject
@@ -491,6 +591,8 @@ Begin
   If WithInterfaces Then Begin
     LazVirtualStringTree1.FullExpand(aroot2);
   End;
+  LazVirtualStringTree1.Header.AutoFitColumns(false, smaAllColumns, 0, 0);
+  LazVirtualStringTree1.Header.Columns[0].Width := max(260, LazVirtualStringTree1.Header.Columns[0].Width);
   If WithInterfaces Then Begin
     StatusBar1.Panels[0].Text := format('%d interfaces, %d classes', [InterfaceCount, ClassCount]);
   End

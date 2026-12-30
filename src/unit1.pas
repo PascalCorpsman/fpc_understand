@@ -91,6 +91,8 @@
 (*                           selected dependencies and a readable layout      *)
 (*                      ADD: Toolbar, unit list, statusbar, shortcuts, start  *)
 (*                           page with recent projects                        *)
+(*                      ADD: Analysis windows do no longer block the graph,   *)
+(*                           sortable and searchable tables                   *)
 (*                      ADD: Callgraph with zoom, search and automatic layout *)
 (*                                                                            *)
 (* Known Bugs  : - if a project holds 2 units with the same name              *)
@@ -125,6 +127,8 @@ Const
   MaxRecentProjects = 8;
 
 Type
+
+  TAnalysis = (aStatistics, aClasses, aComplexity, aCallgraph, aCharts);
 
   { TForm1 }
 
@@ -213,6 +217,7 @@ Type
     MenuItem7: TMenuItem;
     MenuItem70: TMenuItem;
     MenuItem71: TMenuItem;
+    MenuItem72: TMenuItem;
     MenuItem8: TMenuItem;
     MenuItem9: TMenuItem;
     OpenDialog1: TOpenDialog;
@@ -336,6 +341,7 @@ Type
     Procedure MenuItem68Click(Sender: TObject);
     Procedure MenuItem69Click(Sender: TObject);
     Procedure MenuItem6Click(Sender: TObject);
+    Procedure MenuItem72Click(Sender: TObject);
     Procedure MenuItem8Click(Sender: TObject);
     Procedure MenuItem9Click(Sender: TObject);
     Procedure PopupMenu1Popup(Sender: TObject);
@@ -355,6 +361,7 @@ Type
     fListSortDescending: Boolean;
     fUpdatingSelection: Boolean;
     fChangedInCaption: Boolean;
+    fAnalysisFiles: Array[TAnalysis] Of TStringArray; // Die Dateien welche im Fenster der Analyse gerade zu sehen sind, Nil = Alle
 
     Procedure ShowStartupInfo;
     Procedure HideStartupInfo;
@@ -389,6 +396,13 @@ Type
     Function GetSelectedFileList(): TProjectFilesInfo;
     Function GetUnitSearchPaths(): TPathList; // Alle Ordner in denen die Units liegen können, "Absolut"
 
+    Function AnalysisForm(aAnalysis: TAnalysis): TForm;
+    Function LoadAnalysis(aAnalysis: TAnalysis): Boolean; // False, wenn es nichts zum Anzeigen gibt
+    Procedure ShowAnalysis(aAnalysis: TAnalysis); // Zeigt die angewählten Units an
+    Procedure UpdateAnalyses; // Aktualisiert alle offenen Fenster
+    Procedure CloseAnalyses;
+    Procedure OnCodeSaved(Sender: TObject);
+
     Procedure CalculateProject();
   public
     Procedure LoadProject(aFilename: String);
@@ -408,7 +422,7 @@ Uses LCLIntf, LCLType, IniFiles, Math, StrUtils, LazFileUtils
   , unit3 // Klassen Ansicht
   , unit4 // Code Counter
   , unit5 // CC
-  // , unit6 // CC / Line Übersicht diverser Dateien
+  , unit6 // CC / Line Übersicht diverser Dateien
   // , unit7 // Project editor
   , unit8 // Callgraph
   // , unit9 // Node detail Info
@@ -481,6 +495,7 @@ Begin
   For i := 0 To Screen.CustomFormCount - 1 Do Begin
     If (Screen.CustomForms[i] <> self) And (Screen.CustomForms[i].BorderStyle = bsSizeable) Then RestoreWindowSize(Screen.CustomForms[i]);
   End;
+  Form13.OnSaved := @OnCodeSaved;
   lp := IniPropStorage1.ReadString('LastProject', '');
   // Overrule last Project with a project that is passed as param.
   If ParamCount >= 1 Then Begin
@@ -564,11 +579,17 @@ Begin
   For i := 0 To Screen.CustomFormCount - 1 Do Begin
     If Screen.CustomForms[i].BorderStyle = bsSizeable Then StoreWindowSize(Screen.CustomForms[i]);
   End;
-  If Not StoreChanges() Then CanClose := false;
+  If StoreChanges() Then Begin
+    CloseAnalyses;
+  End
+  Else Begin
+    CanClose := false;
+  End;
 End;
 
 Function TForm1.StoreChanges(): Boolean;
 Begin
+  If Not Form13.CloseFile() Then exit(false); // Übernimmt auch die Kommentare
   result := true;
   If Not fProject.Changed Then exit;
   Case Application.MessageBox(pchar('Do you want to save the changes of "' + fProject.Name + '"?'), 'Question', MB_ICONQUESTION Or MB_YESNOCANCEL) Of
@@ -644,23 +665,13 @@ End;
 Procedure TForm1.MenuItem13Click(Sender: TObject);
 Begin
   // Show Statistiks
-  If form4.CountFiles(GetSelectedFileList(), fProject) Then Begin
-    form4.ShowModal;
-  End
-  Else Begin
-    showmessage('There are no units to analyze, please check the file list in the project settings (F4).');
-  End;
+  ShowAnalysis(aStatistics);
 End;
 
 Procedure TForm1.MenuItem14Click(Sender: TObject);
 Begin
   // Show Classes
-  If form3.LoadClasses(GetSelectedFileList(), fProject) Then Begin
-    form3.ShowModal;
-  End
-  Else Begin
-    showmessage('There are no units to analyze, please check the file list in the project settings (F4).');
-  End;
+  ShowAnalysis(aClasses);
 End;
 
 Procedure TForm1.MenuItem15Click(Sender: TObject);
@@ -797,26 +808,19 @@ End;
 Procedure TForm1.MenuItem25Click(Sender: TObject);
 Begin
   // Show CC
-  If form5.LoadFunctions(GetSelectedFileList(), fProject) Then Begin
-    form5.ShowModal;
-  End
-  Else Begin
-    showmessage('There are no units to analyze, please check the file list in the project settings (F4).');
-  End;
+  ShowAnalysis(aComplexity);
 End;
 
 Procedure TForm1.MenuItem44Click(Sender: TObject);
 Begin
   // Show Callgraph
-  form8.CreateCallerList(GetSelectedFileList(), fProject);
-  form8.ShowModal;
+  ShowAnalysis(aCallgraph);
 End;
 
 Procedure TForm1.MenuItem46Click(Sender: TObject);
 Begin
   // Show Chart Statistics
-  form11.InitCharts(GetSelectedFileList(), fProject);
-  form11.ShowModal;
+  ShowAnalysis(aCharts);
 End;
 
 Procedure TForm1.MenuItem48Click(Sender: TObject);
@@ -868,6 +872,7 @@ Procedure TForm1.MenuItem2Click(Sender: TObject);
 Begin
   // New Project
   If Not StoreChanges() Then exit;
+  CloseAnalyses;
   fProject.Clear;
   fFiles := Nil;
   GraphBox1.Graph.Clear;
@@ -1250,6 +1255,13 @@ End;
 Procedure TForm1.MenuItem6Click(Sender: TObject);
 Begin
   Close;
+End;
+
+Procedure TForm1.MenuItem72Click(Sender: TObject);
+Begin
+  // Hide all but selected and connected
+  GraphBox1.HideUnrelated;
+  UpdateUnitList;
 End;
 
 Procedure TForm1.MenuItem8Click(Sender: TObject);
@@ -1699,6 +1711,7 @@ Begin
   MenuItem71.Enabled := HasSelection;
   MenuItem27.Enabled := HasSelection;
   MenuItem28.Enabled := HasSelection;
+  MenuItem72.Enabled := HasSelection;
   MenuItem31.Enabled := HasSelection;
   MenuItem32.Enabled := HasSelection;
   MenuItem42.Enabled := HasSelection;
@@ -1937,6 +1950,113 @@ Begin
   End;
 End;
 
+Function TForm1.AnalysisForm(aAnalysis: TAnalysis): TForm;
+Begin
+  Case aAnalysis Of
+    aStatistics: result := Form4;
+    aClasses: result := Form3;
+    aComplexity: result := Form5;
+    aCallgraph: result := Form8;
+    aCharts: result := Form11;
+  End;
+End;
+
+Function TForm1.LoadAnalysis(aAnalysis: TAnalysis): Boolean;
+Const
+  Titles: Array[TAnalysis] Of String = ('Code statistics', 'Class hierarchy', 'Cyclomatic complexity', 'Callgraph (beta)', 'Chart statistics');
+Var
+  List: TProjectFilesInfo;
+  i, j: Integer;
+  s: String;
+Begin
+  s := '';
+  If fAnalysisFiles[aAnalysis] = Nil Then Begin
+    List := fFiles;
+    s := format('all %d units', [length(List)]);
+  End
+  Else Begin
+    List := Nil;
+    For i := 0 To high(fAnalysisFiles[aAnalysis]) Do Begin
+      For j := 0 To high(fFiles) Do Begin
+        If fFiles[j].Filename = fAnalysisFiles[aAnalysis][i] Then Begin
+          setlength(List, length(List) + 1);
+          List[high(List)] := fFiles[j];
+          If length(List) <= 3 Then Begin
+            If s <> '' Then s := s + ', ';
+            s := s + ExtractFileNameOnly(fFiles[j].Filename);
+          End;
+          break;
+        End;
+      End;
+    End;
+    If length(List) > 3 Then s := s + format(', ... (%d units)', [length(List)]);
+  End;
+  result := length(List) > 0;
+  If Not result Then exit;
+  Case aAnalysis Of
+    aStatistics: Form4.CountFiles(List, fProject);
+    aClasses: Form3.LoadClasses(List, fProject);
+    aComplexity: Form5.LoadFunctions(List, fProject);
+    aCallgraph: Form8.CreateCallerList(List, fProject);
+    aCharts: Form11.InitCharts(List, fProject);
+  End;
+  AnalysisForm(aAnalysis).Caption := Titles[aAnalysis] + ': ' + s;
+  If aAnalysis = aStatistics Then Form6.Caption := 'Code statistics per unit: ' + s;
+End;
+
+Procedure TForm1.ShowAnalysis(aAnalysis: TAnalysis);
+Var
+  List: TProjectFilesInfo;
+  i: Integer;
+Begin
+  List := GetSelectedFileList();
+  fAnalysisFiles[aAnalysis] := Nil;
+  If List <> fFiles Then Begin
+    setlength(fAnalysisFiles[aAnalysis], length(List));
+    For i := 0 To high(List) Do fAnalysisFiles[aAnalysis][i] := List[i].Filename;
+  End;
+  Screen.Cursor := crHourGlass;
+  Try
+    If Not LoadAnalysis(aAnalysis) Then Begin
+      showmessage('There are no units to analyze, please check the file list in the project settings (F4).');
+      exit;
+    End;
+  Finally
+    Screen.Cursor := crDefault;
+  End;
+  ShowToolWindow(AnalysisForm(aAnalysis));
+End;
+
+Procedure TForm1.UpdateAnalyses;
+Var
+  a: TAnalysis;
+Begin
+  For a In TAnalysis Do Begin
+    If AnalysisForm(a).Visible Or ((a = aStatistics) And Form6.Visible) Then Begin
+      If Not LoadAnalysis(a) Then Begin // Alle angezeigten Dateien gibt es nicht mehr
+        AnalysisForm(a).Close;
+        If a = aStatistics Then Form6.Close;
+      End;
+    End;
+  End;
+End;
+
+Procedure TForm1.CloseAnalyses;
+Var
+  a: TAnalysis;
+Begin
+  For a In TAnalysis Do Begin
+    If AnalysisForm(a).Visible Then AnalysisForm(a).Close;
+  End;
+  If Form6.Visible Then Form6.Close;
+End;
+
+Procedure TForm1.OnCodeSaved(Sender: TObject);
+Begin
+  // Nicht automatisch neu laden, das würde alle Offenen Fenster zurücksetzen
+  StatusBar1.Panels[1].Text := 'The source code was changed, press F5 to update the analysis';
+End;
+
 Procedure TForm1.CalculateProject;
 Var
   FileList: TFileList;
@@ -2005,6 +2125,7 @@ Begin
   UpdateCaption;
   UpdateUnitList;
   GraphboxSelectionChanged(Nil);
+  UpdateAnalyses;
   If Errors <> '' Then Begin
     showmessage('The following files could not be analyzed:' + Errors);
   End;
@@ -2035,6 +2156,7 @@ Begin
     exit;
   End;
   ini.free;
+  CloseAnalyses;
   HideStartupInfo;
   IniPropStorage1.WriteString('LastProject', aFilename);
   AddRecent(aFilename);
@@ -2061,6 +2183,7 @@ End;
 Procedure TForm1.ImportLPI(aFilename: String);
 Begin
   // Ein .lpi File ist kein Projekt, sondern wird in ein neues Projekt importiert
+  CloseAnalyses;
   fProject.Clear;
   GraphBox1.Graph.Clear;
   fProject.Name := ExtractFileNameOnly(aFilename);
@@ -2082,6 +2205,7 @@ Var
 Begin
   IniPropStorage1.WriteString('LastProject', aFilename);
   AddRecent(aFilename);
+  Form13.StoreComments; // Die Kommentare der gerade geöffneten Datei
   fProject.SaveToFile(aFilename);
   // Dazu Legen der
   ini := TIniFile.Create(aFilename);

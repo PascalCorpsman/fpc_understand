@@ -755,6 +755,10 @@ object Form1: TForm1
       Caption = 'Hide selected'
       OnClick = MenuItem27Click
     end
+    object MenuItem72: TMenuItem
+      Caption = 'Hide all but selected and connected'
+      OnClick = MenuItem72Click
+    end
     object MenuItem28: TMenuItem
       Caption = 'Show selected'
       OnClick = MenuItem28Click
