@@ -1,15 +1,16 @@
 # FPC Understand
 
 FPC-Understand is a Free Pascal code analysing tool written in Free Pascal.
-It's main purpose is to statically analyse Free Pascal code and give easy access to it's architecture informations.
+Its main purpose is to statically analyse Free Pascal code and give easy access to its architecture informations.
 
 ![Unit dependencies of fpc_understand](images/fpc_understand_unit_dependencies.png)
 
 These informations are:
 - Unit dependencies
 - Class hierarchy
-- Statisics like: lines of code, cyclomatic complexity ...
-- Reviewsupport by code editing and commentingmask
+- Statistics like: lines of code, cyclomatic complexity ...
+- Callgraph of units, classes and methods
+- Review support by code editing and comments
 
 ![Code_Line_Analysis](images/Preview_Line_Analysis.png)
 
@@ -19,7 +20,7 @@ The included source editor has a comment function. The created comments can be e
 
 The program is mainly designed to work with Lazarus .lpi files, but it is not forced to use .lpi files.
 
-All statistics and analyses are exportable in .csv file format (except the unit dependency graph this is exported as .png)
+All statistics and analyses are exportable in .csv file format (except the unit dependency graph this is exported as image, the callgraph can be exported as both)
 
 ## How to compile ?
 
@@ -27,24 +28,54 @@ Compile the code using Lazarus 2.2.0 or higher, all plattforms where you can run
 
 ## How to use ?
 
-1. Start the program click "Edit" -> "Project settings"
-2. Fill in the Name in page "General"
-3. Select a .lpi file (second "select" button from top) in Page "Files"
-4. [Optional] Add further files that are not included in the selected .lpi file (or edit the .lpi file to correct includings)
-5. click ok
+1. Start the program and click "Import a Lazarus project (*.lpi)" on the start page (or drop a .lpi file onto the window). All units of the project are read and arranged by their dependencies.
+2. Click a unit in the graph or in the list on the left side to see which units it uses and by which units it is used.
+3. Analyze the units with the buttons of the toolbar (see below).
+4. "File" -> "Save project" stores the arrangement of the graph, the settings and the review comments in a .fpu file. The start page and "File" -> "Recent projects" list the last used projects.
 
-## Editing the dependency graph
+Without a .lpi file: open "Project" -> "Project settings" (F4), choose the project root folder and add the source files in page "Files". Here you can also add files that are not included in the .lpi file, edit the .lpi file, or exclude files from the analysis. The limits and colors of the cyclomatic complexity are defined in page "General".
 
-Use right mouse context menu to center nodes that are created outside the visible screen.<br>
-Click and drag nodes.<br>
-Use left mouse button to create a rectangle for selecting multiple nodes. Holding "shift" while clicking on nodes will add them to a selected collection.
+After changing the source code press F5 to read all files again, windows that are already open are updated.
 
+## The dependency graph
 
+| Action | Mouse / Key |
+| --- | --- |
+| Select a unit and highlight its dependencies | Click |
+| Add a unit to / remove it from the selection | Ctrl + click or Shift + click |
+| Select multiple units | Drag a rectangle with the left mouse button |
+| Move the selected units | Drag one of them |
+| Open the code or an analysis of a unit | Double click |
+| Zoom | Ctrl + mouse wheel, Ctrl + "+" / Ctrl + "-", Ctrl + 0 = 100% |
+| Scroll | Mouse wheel, Shift + mouse wheel = left / right |
+| Move the view | Drag with the middle mouse button, or space + left mouse button |
+| Show the whole graph | F8 |
+| Search a unit | Ctrl + F |
+
+- The color at the left side of a unit shows the complexity of its most complex method.
+- "Arrange" aligns all visible units by their dependencies.
+- "Externals" shows also the units that are not part of the project (LCL, FCL, ...).
+- "Simplify" hides dependencies that also exist indirectly (if a uses b and b uses c, then "a uses c" is not shown).
+- The context menu (right mouse button) contains everything else, e.g. marking cycles, children and parents, hiding units or editing the .lpi file.
 
 ## How do i get to the calculated values ?
 
-1. Select none (= all) or as much nodes you want to get the calculations of
-2. Open the wanted calculation via "Edit" -> "Show *" or by double clicking on one of the selected nodes
+1. Select nothing (= all) or as much units you want to get the calculations of
+2. Open the wanted calculation via the toolbar, the menu "Analyze", Ctrl + 1 .. 5, or by double clicking on one of the selected units
+
+| Analysis | Content |
+| --- | --- |
+| Statistics | Lines, classes, methods and the distribution of the complexity, details per unit |
+| Classes | Class hierarchy |
+| Complexity | Cyclomatic complexity of each method |
+| Callgraph | Which unit / class / method calls which |
+| Charts | Overview of the most complex and largest methods and files |
+
+The analysis windows do not block the graph, they can stay open side by side. Click on a column header to sort a table, double click a line (or press Enter) to open the code at this position.
+
+## Review comments
+
+Open the code of a unit (Ctrl + E, or a double click in one of the tables), move the cursor to the wanted line and click "Add comment" (Ctrl + K). The comments are stored in the .fpu file, "Edit" -> "Mark files with comments" shows in which units they are, "Project" -> "Export line comments" writes them into a .csv file.
 
 
 ## Known issues:
