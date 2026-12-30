@@ -151,7 +151,7 @@ Begin
   m := TMemoryStream.Create;
   Try
     If s <> '' Then m.Write(s[1], length(s));
-    m.SaveToFile(fAbsoluteFilename);
+    SaveStreamToFile(m, fAbsoluteFilename);
   Finally
     m.free;
   End;

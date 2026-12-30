@@ -95,8 +95,7 @@ Begin
     End;
     unitfile := units.NextSibling;
   End;
-  lpiFile.Indent := '  ';
-  lpiFile.SaveToFile(fFilename);
+  SaveLPIFile(lpiFile, fFilename);
   ModalResult := mrOK;
 End;
 

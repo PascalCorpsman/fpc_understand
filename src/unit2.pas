@@ -234,8 +234,7 @@ Begin
         OtherUnitFiles := SearchPaths.AddChild('OtherUnitFiles', '');
         OtherUnitFiles.AddAttribute('Value', p);
       End;
-      DOMLPIFile.Indent := '  ';
-      DOMLPIFile.SaveToFile(lpiFile);
+      SaveLPIFile(DOMLPIFile, lpiFile);
       DOMLPIFile.Free;
     End
     Else Begin
@@ -325,8 +324,7 @@ Begin
     Else Begin
       OtherUnitFiles.Free;
     End;
-    DOMLPIFile.Indent := '  ';
-    DOMLPIFile.SaveToFile(lpiFile);
+    SaveLPIFile(DOMLPIFile, lpiFile);
     DOMLPIFile.Free;
   End
   Else Begin

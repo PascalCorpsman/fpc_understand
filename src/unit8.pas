@@ -939,8 +939,12 @@ Begin
     ini.WriteInteger(g, n.Name + 'X', n.Position.X);
     ini.WriteInteger(g, n.Name + 'Y', n.Position.Y);
   End;
-  ini.UpdateFile;
-  ini.free;
+  Try
+    SaveIniFile(ini);
+  Except
+    // Nicht weiter reichen, sonst lässt sich das Fenster nicht mehr schließen
+    On E: Exception Do showmessage('Error, unable to store the node positions: ' + E.Message);
+  End;
 End;
 
 Procedure TForm8.LoadGraph(aMode: TMode);

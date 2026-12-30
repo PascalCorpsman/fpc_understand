@@ -19,7 +19,7 @@ Unit ufpc_understand;
 Interface
 
 Uses
-  Classes, SysUtils, Graphics, uDOMXML, ufpcparser;
+  Classes, SysUtils, Graphics, IniFiles, uDOMXML, ufpcparser;
 
 Const
   Default_ProjectName = 'New Project';
@@ -235,9 +235,18 @@ Procedure SetIsPartOfProject(Const LPIFile: TDOMXML; Const UnitFile: TDomNode; V
 
 Function ExportCommentsAsCSV(Comments: TLineComments; Filename: String): Boolean;
 
+// ----- Routinen zum Speichern ------------------------------------------------
+
+(*
+ * Schlägt das Speichern fehl (z.B. volle Platte) wird der alte Inhalt der Datei wieder hergestellt und die Exception weiter gereicht
+ *)
+Procedure SaveStreamToFile(Const Stream: TMemoryStream; Const Filename: String);
+Procedure SaveLPIFile(Const LPIFile: TDOMXML; Const Filename: String);
+Procedure SaveIniFile(ini: TIniFile); // ini wird dabei auf jeden Fall freigegeben
+
 Implementation
 
-Uses IniFiles, Dialogs, LazFileUtils, LCLType, forms;
+Uses Dialogs, LazFileUtils, LCLType, forms;
 
 Procedure Nop;
 Begin
@@ -278,6 +287,66 @@ Begin
   Else Begin
       result := format('> %d very high risk', [Colors.LevelComplex]);
     End;
+  End;
+End;
+
+Function LoadOldContent(Const Filename: String): TMemoryStream;
+Begin
+  result := TMemoryStream.Create;
+  If FileExists(Filename) Then result.LoadFromFile(Filename);
+End;
+
+Procedure SaveStreamToFile(Const Stream: TMemoryStream; Const Filename: String);
+Var
+  Old: TMemoryStream;
+Begin
+  Old := LoadOldContent(Filename);
+  Try
+    Try
+      Stream.SaveToFile(Filename);
+    Except
+      If Old.Size > 0 Then Old.SaveToFile(Filename);
+      Raise;
+    End;
+  Finally
+    Old.Free;
+  End;
+End;
+
+Procedure SaveLPIFile(Const LPIFile: TDOMXML; Const Filename: String);
+Var
+  m: TMemoryStream;
+Begin
+  m := TMemoryStream.Create;
+  Try
+    LPIFile.Indent := '  ';
+    LPIFile.SaveToStream(m);
+    SaveStreamToFile(m, Filename);
+  Finally
+    m.Free;
+  End;
+End;
+
+Procedure SaveIniFile(ini: TIniFile);
+Var
+  Old: TMemoryStream;
+  fn: String;
+Begin
+  fn := ini.FileName;
+  Old := LoadOldContent(fn);
+  Try
+    Try
+      Try
+        ini.UpdateFile;
+      Finally
+        ini.Free; // Versucht nach einem Fehler noch mal zu speichern -> der alte Inhalt darf erst danach zurück
+      End;
+    Except
+      If Old.Size > 0 Then Old.SaveToFile(fn);
+      Raise;
+    End;
+  Finally
+    Old.Free;
   End;
 End;
 
@@ -1322,7 +1391,6 @@ Var
 Begin
   ini := TIniFile.Create(aFilename);
   ini.CacheUpdates := true;
-  fFilename := aFilename;
   // General
   ini.WriteString('General', 'Name', fGeneral.ProjectName);
   ini.WriteInteger('General', 'CCLevelGood', fCCColors.LevelGood);
@@ -1378,8 +1446,8 @@ Begin
 
   // weiter
 
-  ini.UpdateFile;
-  ini.Free;
+  SaveIniFile(ini);
+  fFilename := aFilename;
   fChanged := false;
 End;
 

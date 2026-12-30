@@ -997,9 +997,8 @@ Begin
     End;
   End;
   If NeedStore Then Begin
-    LPIFile.Indent := '  ';
     Try
-      LPIFile.SaveToFile(lpiFilename);
+      SaveLPIFile(LPIFile, lpiFilename);
     Except
       ShowMessage('Error, unable to store: ' + fProject.LPISource);
     End;
@@ -1055,9 +1054,8 @@ Begin
     End;
   End;
   If NeedStore Then Begin
-    LPIFile.Indent := '  ';
     Try
-      LPIFile.SaveToFile(lpiFilename);
+      SaveLPIFile(LPIFile, lpiFilename);
     Except
       ShowMessage('Error, unable to store: ' + fProject.LPISource);
     End;
@@ -2219,8 +2217,6 @@ Var
   n: TNode;
   i: Integer;
 Begin
-  IniPropStorage1.WriteString('LastProject', aFilename);
-  AddRecent(aFilename);
   Form13.StoreComments; // Die Kommentare der gerade geöffneten Datei
   fProject.SaveToFile(aFilename);
   // Dazu Legen der
@@ -2233,8 +2229,14 @@ Begin
     ini.WriteInteger('Nodes', 'Node' + inttostr(i) + 'Y', n.Position.Y);
     ini.WriteString('Nodes', 'Node' + inttostr(i) + 'Name', n.Name);
   End;
-  ini.UpdateFile;
-  ini.free;
+  Try
+    SaveIniFile(ini);
+  Except
+    fProject.Change(); // Ohne die Knoten ist das Projekt noch nicht komplett gespeichert
+    Raise;
+  End;
+  IniPropStorage1.WriteString('LastProject', aFilename);
+  AddRecent(aFilename);
   UpdateCaption;
   StatusBar1.Panels[0].Text := 'Saved: ' + aFilename;
 End;
