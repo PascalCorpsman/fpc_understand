@@ -1035,6 +1035,7 @@ Var
   found: Boolean;
   unitfile: String;
 Begin
+  If Visible Then SaveNodesPos(); // Beim neu Laden sollen die verschobenen Knoten nicht verloren gehen
   // Der alte Graph zeigt auf die alte Methodenliste und gehört ggf. zu einem anderen Projekt -> der darf nicht mehr gespeichert werden
   GraphBox1.Graph.Clear;
   fProject := Project;
