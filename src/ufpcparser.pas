@@ -439,7 +439,8 @@ Begin
           End;
           InAsm := false;
         End;
-        If InFunctionHeader And ((s = 'external') Or (s = 'forward')) Then Begin // Nur eine Deklaration, es kommt kein Begin .. End
+        If InFunctionHeader And ((s = 'external') Or (s = 'forward')
+          Or ((s = '(') And (lowercase(Last(0).Value) = 'inline'))) Then Begin // Nur eine Deklaration oder inline($..) Maschinencode, es kommt kein Begin .. End
           If ParseInternal = 0 Then Begin
             State := sIdle;
           End
@@ -449,7 +450,7 @@ Begin
           End;
           InFunctionHeader := false;
         End;
-        If (s = 'var') Or (s = 'const') Or (s = 'type') Or (s = 'label') Then InFunctionHeader := false;
+        If (ParenDepth = 0) And ((s = 'var') Or (s = 'const') Or (s = 'type') Or (s = 'label')) Then InFunctionHeader := false; // In Klammern sind es Parameter
         If (Counter = 0) And (s = 'record') Then Begin
           RecordCounter := 1;
         End;
