@@ -963,10 +963,16 @@ Begin
        *)
       If Not FilenameIsPascalUnit(f) Then f := '';
       If f <> '' Then Begin
-        uf := ConcatRelativePath(lpiRootFolder, f);
+        uf := FixPathDelims(ConcatRelativePath(lpiRootFolder, f));
+        // Eine Datei die zusätzlich von Hand hinzugefügt wurde darf nicht doppelt ausgewertet werden
+        For i := 0 To high(Result) Do Begin
+          If CompareFilenames(Result[i].FileName, uf) = 0 Then f := '';
+        End;
+      End;
+      If f <> '' Then Begin
         setlength(result, high(Result) + 2);
         result[high(Result)].FromLPI := true;
-        result[high(Result)].FileName := FixPathDelims(uf);
+        result[high(Result)].FileName := uf;
         result[high(Result)].Enabled := FileExists(result[high(Result)].FileName);
       End;
       unitfile := units.NextSibling;

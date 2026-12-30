@@ -272,6 +272,7 @@ Type
     Procedure GraphboxDblClick(Sender: TObject);
     Procedure GraphboxResize(Sender: TObject);
     Function GetSelectedFileList(): TProjectFilesInfo;
+    Function GetUnitSearchPaths(): TPathList; // Alle Ordner in denen die Units liegen können, "Absolut"
 
     Procedure CalculateProject();
   public
@@ -810,7 +811,7 @@ Begin
   aList := GetSelectedFileList();
   If aList = fFiles Then Begin
     // Entweder es wurde nichts gewählt, oder es wurde eine Datei gewählt die nicht teil des Projektes ist.
-    sp := RelativePathListToAbsolutePathList(fProject.RootFolder, fProject.SearchPaths);
+    sp := GetUnitSearchPaths();
     AtLeastOneSelected := false;
     For i := 0 To GraphBox1.Graph.NodeCount - 1 Do Begin
       If GraphBox1.Graph.Node[i].Selected Then Begin
@@ -859,7 +860,7 @@ Begin
   aList := GetSelectedFileList();
   If aList = fFiles Then Begin
     // Entweder es wurde nichts gewählt, oder es wurde eine Datei gewählt die nicht teil des Projektes ist.
-    sp := RelativePathListToAbsolutePathList(fProject.RootFolder, fProject.SearchPaths);
+    sp := GetUnitSearchPaths();
     AtLeastOneSelected := false;
     NeedStore := true;
     For i := 0 To GraphBox1.Graph.NodeCount - 1 Do Begin
@@ -1309,6 +1310,15 @@ Begin
   p := GraphBox1.Graph.GetMaxDimension;
   ScrollBar1.max := p.X;
   ScrollBar2.max := p.y;
+End;
+
+Function TForm1.GetUnitSearchPaths: TPathList;
+Begin
+  result := RelativePathListToAbsolutePathList(fProject.RootFolder, fProject.SearchPaths);
+  // Units die im Projektordner liegen stehen in keinem Suchpfad
+  setlength(result, length(result) + 1);
+  result[high(result)].FromLPI := false;
+  result[high(result)].Path := fProject.RootFolder;
 End;
 
 Function TForm1.GetSelectedFileList: TProjectFilesInfo;

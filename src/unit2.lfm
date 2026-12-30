@@ -204,6 +204,7 @@ object Form2: TForm2
         Anchors = [akTop, akLeft, akRight, akBottom]
         ItemHeight = 0
         TabOrder = 4
+        OnClickCheck = CheckListBox1ClickCheck
       end
       object Button6: TButton
         Left = 617

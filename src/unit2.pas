@@ -83,6 +83,7 @@ Type
     Procedure Button7Click(Sender: TObject);
     Procedure Button8Click(Sender: TObject);
     Procedure Button9Click(Sender: TObject);
+    Procedure CheckListBox1ClickCheck(Sender: TObject);
     Procedure FormCreate(Sender: TObject);
     Procedure Shape1ChangeBounds(Sender: TObject);
     Procedure ShapeClick(Sender: TObject);
@@ -128,11 +129,17 @@ Begin
 End;
 
 Procedure TForm2.Button5Click(Sender: TObject);
+Var
+  lpiFile: String;
 Begin
   // Select Root Folder
   If SelectDirectoryDialog1.Execute Then Begin
+    lpiFile := ConcatRelativePath(Label6.Caption, Label2.Caption);
     label6.Caption := ExcludeTrailingPathDelimiter(SelectDirectoryDialog1.FileName);
+    // Das .lpi File ist relativ zum Root Folder gespeichert
+    If label2.Caption <> '' Then label2.Caption := ExtractRelativePath(IncludeTrailingPathDelimiter(Label6.Caption), lpiFile);
     UpdateFileList();
+    UpadeteSearchPathList();
   End;
 End;
 
@@ -140,6 +147,7 @@ Procedure TForm2.Button6Click(Sender: TObject);
 Begin
   label2.Caption := '';
   UpdateFileList();
+  UpadeteSearchPathList();
 End;
 
 Procedure TForm2.Button7Click(Sender: TObject);
@@ -329,6 +337,16 @@ Begin
   UpadeteSearchPathList;
 End;
 
+Procedure TForm2.CheckListBox1ClickCheck(Sender: TObject);
+Var
+  i: Integer;
+Begin
+  // Sonst geht die Auswahl beim nächsten UpdateFileList wieder verloren
+  For i := 0 To high(fList) Do Begin
+    fList[i].Enabled := CheckListBox1.Checked[i];
+  End;
+End;
+
 Procedure TForm2.Button2Click(Sender: TObject);
 Begin
   // Select .lpi File
@@ -356,7 +374,9 @@ Procedure TForm2.Button3Click(Sender: TObject);
     i: Integer;
   Begin
     fp := IncludeTrailingPathDelimiter(ExtractFilePath(Filename));
-    result := false;
+    // Im Projektordner und im Ordner des .lpi Files wird immer gesucht
+    result := (fp = IncludeTrailingPathDelimiter(Label6.Caption)) Or
+      ((Label2.Caption <> '') And (fp = ExtractFilePath(ConcatRelativePath(Label6.Caption, Label2.Caption))));
     For i := 0 To high(fpathList) Do Begin
       If fp = IncludeTrailingPathDelimiter(fpathList[i].Path) Then Begin
         result := true;
@@ -365,12 +385,30 @@ Procedure TForm2.Button3Click(Sender: TObject);
     End;
   End;
 
+  Function FileInList(Const Filename: String): integer; // -1 = nicht enthalten
+  Var
+    i: Integer;
+  Begin
+    result := -1;
+    For i := 0 To high(fList) Do Begin
+      If CompareFilenames(fList[i].FileName, Filename) = 0 Then Begin
+        result := i;
+        exit;
+      End;
+    End;
+  End;
+
 Var
-  i: Integer;
+  i, j: Integer;
 Begin
   OpenDialog2.InitialDir := Label6.Caption;
   If OpenDialog2.Execute Then Begin
     For i := 0 To OpenDialog2.Files.Count - 1 Do Begin
+      j := FileInList(OpenDialog2.Files[i]);
+      If j <> -1 Then Begin
+        fList[j].Enabled := true; // Jede Datei darf nur einmal ausgewertet werden
+        Continue;
+      End;
       setlength(fList, high(fList) + 2);
       fList[high(fList)].FileName := OpenDialog2.Files[i];
       fList[high(fList)].FromLPI := false;
