@@ -28,6 +28,11 @@ Procedure RestoreWindowSize(Const aForm: TCustomForm);
 Procedure StoreWindowSize(Const aForm: TCustomForm);
 
 (*
+ * Höhe von Titelzeile, Rahmen und Menü, die zählen in der LCL nicht zur Höhe eines Fensters
+ *)
+Function FrameHeight(Const aForm: TCustomForm): Integer;
+
+(*
  * Zeigt ein Fenster neben dem Hauptfenster an ohne dieses zu blockieren, es liegt dabei immer über dem Hauptfenster.
  *)
 Procedure ShowToolWindow(Const aForm: TForm);
@@ -49,10 +54,16 @@ Procedure PaintCCLegend(Const aPaintBox: TPaintBox; Const aColors: TCCColors);
 
 Implementation
 
-Uses IniFiles, Controls, Graphics, Math, ugraphview;
+Uses IniFiles, Controls, Graphics, Math, LCLIntf, LCLType, ugraphview;
 
 Type
   TGridAccess = Class(TStringGrid); // Zugriff auf HeaderClick, nur darüber lässt sich die SortColumn setzen
+
+Function FrameHeight(Const aForm: TCustomForm): Integer;
+Begin
+  result := max(0, GetSystemMetrics(SM_CYCAPTION)) + 2 * max(0, GetSystemMetrics(SM_CYSIZEFRAME));
+  If assigned(aForm.Menu) Then result := result + max(0, GetSystemMetrics(SM_CYMENU));
+End;
 
 Procedure RestoreWindowSize(Const aForm: TCustomForm);
 Var
@@ -63,7 +74,7 @@ Begin
   w := ini.ReadInteger(aForm.Name, 'Width', aForm.Width);
   h := ini.ReadInteger(aForm.Name, 'Height', aForm.Height);
   aForm.Width := EnsureRange(w, 100, max(100, Screen.WorkAreaWidth)); // Ggf. war der Bildschirm letztes mal größer
-  aForm.Height := EnsureRange(h, 100, max(100, Screen.WorkAreaHeight));
+  aForm.Height := EnsureRange(h, 100, max(100, Screen.WorkAreaHeight - FrameHeight(aForm)));
   If ini.ReadBool(aForm.Name, 'Maximized', false) Then aForm.WindowState := wsMaximized;
   ini.free;
 End;
@@ -89,7 +100,7 @@ End;
 
 Procedure ShowToolWindow(Const aForm: TForm);
 Var
-  i, cnt: Integer;
+  i, cnt, h: Integer;
 Begin
   If Not aForm.Visible Then Begin
     aForm.PopupMode := pmExplicit;
@@ -101,7 +112,8 @@ Begin
       End;
       aForm.Position := poDesigned;
       aForm.Left := Screen.WorkAreaLeft + max(0, min((Screen.WorkAreaWidth - aForm.Width) Div 2 + cnt * 32, Screen.WorkAreaWidth - aForm.Width));
-      aForm.Top := Screen.WorkAreaTop + max(0, min((Screen.WorkAreaHeight - aForm.Height) Div 2 + cnt * 32, Screen.WorkAreaHeight - aForm.Height));
+      h := aForm.Height + FrameHeight(aForm);
+      aForm.Top := Screen.WorkAreaTop + max(0, min((Screen.WorkAreaHeight - h) Div 2 + cnt * 32, Screen.WorkAreaHeight - h));
     End;
   End;
   If aForm.WindowState = wsMinimized Then aForm.WindowState := wsNormal;

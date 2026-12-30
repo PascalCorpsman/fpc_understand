@@ -484,7 +484,7 @@ Begin
   RestoreWindowSize(self);
   If WindowState = wsNormal Then Begin // Das Zentrieren der LCL kennt nur die Größe vor dem Laden
     Left := Screen.WorkAreaLeft + (Screen.WorkAreaWidth - Width) Div 2;
-    Top := Screen.WorkAreaTop + (Screen.WorkAreaHeight - Height) Div 2;
+    Top := Screen.WorkAreaTop + max(0, (Screen.WorkAreaHeight - Height - FrameHeight(self)) Div 2);
   End;
   Panel2.Width := EnsureRange(IniPropStorage1.ReadInteger('UnitListWidth', Panel2.Width), 150, 800);
 End;
