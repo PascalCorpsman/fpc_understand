@@ -385,7 +385,7 @@ Type
     Procedure RemoveRecent(aFilename: String);
     Procedure UpdateRecent;
     Procedure RecentClick(Sender: TObject);
-    Procedure OpenRecent(Index: Integer);
+    Procedure OpenRecent(Index: PtrInt);
 
     Procedure GraphboxDblClick(Sender: TObject);
     Procedure GraphboxSelectionChanged(Sender: TObject);
@@ -1800,10 +1800,11 @@ End;
 
 Procedure TForm1.RecentClick(Sender: TObject);
 Begin
-  OpenRecent((Sender As TMenuItem).Tag);
+  // Nicht direkt, beim Laden wird das Menü neu erstellt und damit der Sender frei gegeben
+  Application.QueueAsyncCall(@OpenRecent, (Sender As TMenuItem).Tag);
 End;
 
-Procedure TForm1.OpenRecent(Index: Integer);
+Procedure TForm1.OpenRecent(Index: PtrInt);
 Var
   fn: String;
 Begin
