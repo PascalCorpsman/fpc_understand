@@ -70,6 +70,7 @@ object Form6: TForm6
   object SaveDialog1: TSaveDialog
     DefaultExt = '.csv'
     Filter = 'CSV-File|*.csv|All|*.*'
+    Options = [ofOverwritePrompt, ofEnableSizing, ofViewDetail]
     Left = 228
     Top = 204
   end

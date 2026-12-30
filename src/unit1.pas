@@ -89,6 +89,8 @@
 (*                      FIX: Code window lost edits                           *)
 (*                      ADD: Graph with zoom, pan, highlighting of the        *)
 (*                           selected dependencies and a readable layout      *)
+(*                      ADD: Toolbar, unit list, statusbar, shortcuts, start  *)
+(*                           page with recent projects                        *)
 (*                                                                            *)
 (* Known Bugs  : - if a project holds 2 units with the same name              *)
 (*                 the dependency graph will merge them to one                *)
@@ -114,10 +116,12 @@ Interface
 
 Uses
   Classes, SysUtils, Forms, Controls, Graphics, Dialogs, Menus, IniPropStorage,
-  StdCtrls, ugraphs, ugraphview, ufpc_understand, ufpcparser, Types;
+  StdCtrls, ExtCtrls, ComCtrls, ugraphs, ugraphview, ufpc_understand,
+  ufpcparser, Types;
 
 Const
   Version = '0.36';
+  MaxRecentProjects = 8;
 
 Type
 
@@ -126,12 +130,20 @@ Type
   TForm1 = Class(TForm)
     Button1: TButton;
     Button2: TButton;
+    Edit1: TEdit;
+    GraphBox1: TGraphView;
     IniPropStorage1: TIniPropStorage;
     Label1: TLabel;
     Label2: TLabel;
+    Label3: TLabel;
+    Label4: TLabel;
+    Label5: TLabel;
+    Label6: TLabel;
+    Label7: TLabel;
+    ListBox1: TListBox;
+    ListView1: TListView;
     MainMenu1: TMainMenu;
     MenuItem1: TMenuItem;
-    GraphBox1: TGraphView;
     MenuItem10: TMenuItem;
     MenuItem11: TMenuItem;
     MenuItem12: TMenuItem;
@@ -182,12 +194,34 @@ Type
     MenuItem53: TMenuItem;
     MenuItem54: TMenuItem;
     MenuItem55: TMenuItem;
+    MenuItem56: TMenuItem;
+    MenuItem57: TMenuItem;
+    MenuItem58: TMenuItem;
+    MenuItem59: TMenuItem;
     MenuItem6: TMenuItem;
+    MenuItem60: TMenuItem;
+    MenuItem61: TMenuItem;
+    MenuItem62: TMenuItem;
+    MenuItem63: TMenuItem;
+    MenuItem64: TMenuItem;
+    MenuItem65: TMenuItem;
+    MenuItem66: TMenuItem;
+    MenuItem67: TMenuItem;
+    MenuItem68: TMenuItem;
+    MenuItem69: TMenuItem;
     MenuItem7: TMenuItem;
+    MenuItem70: TMenuItem;
+    MenuItem71: TMenuItem;
     MenuItem8: TMenuItem;
     MenuItem9: TMenuItem;
     OpenDialog1: TOpenDialog;
     OpenDialog2: TOpenDialog;
+    OpenDialog3: TOpenDialog;
+    Panel1: TPanel;
+    Panel2: TPanel;
+    Panel3: TPanel;
+    Panel4: TPanel;
+    Panel5: TPanel;
     PopupMenu1: TPopupMenu;
     PopupMenu2: TPopupMenu;
     SaveDialog1: TSaveDialog;
@@ -197,6 +231,13 @@ Type
     ScrollBar2: TScrollBar;
     Separator1: TMenuItem;
     Separator10: TMenuItem;
+    Separator11: TMenuItem;
+    Separator12: TMenuItem;
+    Separator13: TMenuItem;
+    Separator14: TMenuItem;
+    Separator15: TMenuItem;
+    Separator16: TMenuItem;
+    Separator17: TMenuItem;
     Separator2: TMenuItem;
     Separator3: TMenuItem;
     Separator4: TMenuItem;
@@ -205,16 +246,50 @@ Type
     Separator7: TMenuItem;
     Separator8: TMenuItem;
     Separator9: TMenuItem;
+    Splitter1: TSplitter;
+    Splitter2: TSplitter;
+    StatusBar1: TStatusBar;
+    ToolBar1: TToolBar;
+    ToolButton1: TToolButton;
+    ToolButton10: TToolButton;
+    ToolButton11: TToolButton;
+    ToolButton12: TToolButton;
+    ToolButton13: TToolButton;
+    ToolButton14: TToolButton;
+    ToolButton15: TToolButton;
+    ToolButton16: TToolButton;
+    ToolButton17: TToolButton;
+    ToolButton2: TToolButton;
+    ToolButton3: TToolButton;
+    ToolButton4: TToolButton;
+    ToolButton5: TToolButton;
+    ToolButton6: TToolButton;
+    ToolButton7: TToolButton;
+    ToolButton8: TToolButton;
+    ToolButton9: TToolButton;
+    TreeView1: TTreeView;
     Procedure Button1Click(Sender: TObject);
     Procedure Button2Click(Sender: TObject);
+    Procedure Edit1Change(Sender: TObject);
+    Procedure Edit1KeyDown(Sender: TObject; Var Key: Word; Shift: TShiftState);
     Procedure FormCloseQuery(Sender: TObject; Var CanClose: Boolean);
     Procedure FormCreate(Sender: TObject);
+    Procedure FormDestroy(Sender: TObject);
     Procedure FormDropFiles(Sender: TObject; Const FileNames: Array Of String);
+    Procedure FormKeyDown(Sender: TObject; Var Key: Word; Shift: TShiftState);
     Procedure FormMouseWheelDown(Sender: TObject; Shift: TShiftState;
       MousePos: TPoint; Var Handled: Boolean);
     Procedure FormMouseWheelUp(Sender: TObject; Shift: TShiftState;
       MousePos: TPoint; Var Handled: Boolean);
-    Procedure FormResize(Sender: TObject);
+    Procedure FormShow(Sender: TObject);
+    Procedure ListBox1KeyDown(Sender: TObject; Var Key: Word; Shift: TShiftState
+      );
+    Procedure ListBox1MouseUp(Sender: TObject; Button: TMouseButton;
+      Shift: TShiftState; X, Y: Integer);
+    Procedure ListView1ColumnClick(Sender: TObject; Column: TListColumn);
+    Procedure ListView1DblClick(Sender: TObject);
+    Procedure ListView1SelectItem(Sender: TObject; Item: TListItem;
+      Selected: Boolean);
     Procedure MenuItem10Click(Sender: TObject);
     Procedure MenuItem11Click(Sender: TObject);
     Procedure MenuItem12Click(Sender: TObject);
@@ -247,14 +322,38 @@ Type
     Procedure MenuItem52Click(Sender: TObject);
     Procedure MenuItem53Click(Sender: TObject);
     Procedure MenuItem54Click(Sender: TObject);
+    Procedure MenuItem57Click(Sender: TObject);
+    Procedure MenuItem58Click(Sender: TObject);
+    Procedure MenuItem59Click(Sender: TObject);
     Procedure MenuItem5Click(Sender: TObject);
+    Procedure MenuItem60Click(Sender: TObject);
+    Procedure MenuItem61Click(Sender: TObject);
+    Procedure MenuItem63Click(Sender: TObject);
+    Procedure MenuItem64Click(Sender: TObject);
+    Procedure MenuItem65Click(Sender: TObject);
+    Procedure MenuItem66Click(Sender: TObject);
+    Procedure MenuItem68Click(Sender: TObject);
+    Procedure MenuItem69Click(Sender: TObject);
     Procedure MenuItem6Click(Sender: TObject);
     Procedure MenuItem8Click(Sender: TObject);
     Procedure MenuItem9Click(Sender: TObject);
+    Procedure PopupMenu1Popup(Sender: TObject);
+    Procedure ToolButton16Click(Sender: TObject);
+    Procedure ToolButton17Click(Sender: TObject);
+    Procedure TreeView1DblClick(Sender: TObject);
+    Procedure TreeView1KeyDown(Sender: TObject; Var Key: Word;
+      Shift: TShiftState);
   private
     fProject: TProject;
     fFiles: TProjectFilesInfo;
     fdefcaption: String;
+    fProjectLoaded: Boolean; // False, so lange die Startseite zu sehen ist
+    fProjectInfo: String; // Kurzübersicht über das Projekt für die Statuszeile
+    fRecent: TStringList; // Die zuletzt geöffneten Projekte
+    fListSort: Integer; // Spalte nach der die Unit Liste sortiert ist
+    fListSortDescending: Boolean;
+    fUpdatingSelection: Boolean;
+    fChangedInCaption: Boolean;
 
     Procedure ShowStartupInfo;
     Procedure HideStartupInfo;
@@ -262,7 +361,25 @@ Type
     Procedure ImportLPI(aFilename: String);
     Procedure UpdateFileDependencies();
 
+    Procedure Startup(Data: PtrInt); // Lädt das Projekt, nach dem alle Fenster erzeugt wurden
+    Procedure OnIdle(Sender: TObject; Var Done: Boolean);
+    Procedure UpdateCaption;
+    Procedure UpdateControls; // Sperrt alles was gerade keinen Sinn macht
+    Procedure UpdateStatus;
+    Procedure UpdateUnitList;
+    Procedure UpdateDetails; // "Uses / Used by" der angewählten Units
+    Procedure SelectUnit(NodeIndex: Integer); // Wählt eine Unit an und macht sie sichtbar
+
+    Procedure LoadRecent;
+    Procedure AddRecent(aFilename: String);
+    Procedure RemoveRecent(aFilename: String);
+    Procedure UpdateRecent;
+    Procedure RecentClick(Sender: TObject);
+    Procedure OpenRecent(Index: Integer);
+
     Procedure GraphboxDblClick(Sender: TObject);
+    Procedure GraphboxSelectionChanged(Sender: TObject);
+    Procedure GraphboxViewChanged(Sender: TObject);
     Procedure GraphboxNodesMoved(Sender: TObject);
     Function GraphboxGetNodeHint(Sender: TObject; NodeIndex: Integer): String;
     Function GraphboxGetNodeStripe(Sender: TObject; NodeIndex: Integer): TColor;
@@ -284,7 +401,7 @@ Implementation
 
 {$R *.lfm}
 
-Uses LCLIntf, LCLType, IniFiles, Math, LazFileUtils
+Uses LCLIntf, LCLType, IniFiles, Math, StrUtils, LazFileUtils
   , uDOMXML
   , Unit2 // Projekt Einstellungen
   , unit3 // Klassen Ansicht
@@ -298,30 +415,27 @@ Uses LCLIntf, LCLType, IniFiles, Math, LazFileUtils
   , Unit11 // Chart Statistics
   // , Unit12 // AddSearchpath
   , unit13 // Code Window
+  , uformtools
   ;
 
 { TForm1 }
 
 Procedure TForm1.FormCreate(Sender: TObject);
-Var
-  lp: String;
 Begin
   IniPropStorage1.IniFileName := GetAppConfigFile(false);
   fdefcaption := 'FPC Understand ver. ' + Version + ' by Corpsman';
   caption := fdefcaption;
-  DoubleBuffered := true;
+  Panel1.DoubleBuffered := true;
   GraphBox1 := TGraphView.Create(self);
   GraphBox1.Name := 'GraphBox1';
-  GraphBox1.Parent := Self;
-  GraphBox1.Top := Scale96ToForm(8);
-  GraphBox1.Left := Scale96ToForm(8);
-  GraphBox1.Width := Width - Scale96ToForm(16) - ScrollBar2.Width;
-  GraphBox1.Height := Height - Scale96ToForm(16) - ScrollBar1.Height;
-  GraphBox1.Anchors := [akBottom, akLeft, akRight, akTop];
+  GraphBox1.Parent := Panel1;
+  GraphBox1.Align := alClient;
   GraphBox1.HorzScrollBar := ScrollBar1;
   GraphBox1.VertScrollBar := ScrollBar2;
   GraphBox1.OnDblClick := @GraphboxDblClick;
   GraphBox1.OnNodesMoved := @GraphboxNodesMoved;
+  GraphBox1.OnSelectionChanged := @GraphboxSelectionChanged;
+  GraphBox1.OnViewChanged := @GraphboxViewChanged;
   GraphBox1.OnGetNodeHint := @GraphboxGetNodeHint;
   GraphBox1.OnGetNodeStripe := @GraphboxGetNodeStripe;
   GraphBox1.PopupMenu := PopupMenu1;
@@ -329,20 +443,63 @@ Begin
   GraphBox1.AddLegend(clRed, 'uses in implementation');
   GraphBox1.LegendUses := 'used by the selected unit';
   GraphBox1.LegendUsedBy := 'uses the selected unit';
+  GraphBox1.EmptyText := 'No units found.' + LineEnding + 'Please check the *.lpi file and the file list in the project settings (F4).';
   fProject := TProject.Create();
-  lp := IniPropStorage1.ReadString('LastProject', '');
+  fRecent := TStringList.Create;
+  fListSort := 0;
+  fListSortDescending := false;
+  fUpdatingSelection := false;
   MenuItem15.Checked := IniPropStorage1.ReadBoolean('Grid', true);
   GraphBox1.Grid := MenuItem15.Checked;
+  MenuItem64.Checked := IniPropStorage1.ReadBoolean('HideIndirect', false);
+  ToolButton17.Down := MenuItem64.Checked;
+  GraphBox1.HideIndirectEdges := MenuItem64.Checked;
+  MenuItem66.Checked := IniPropStorage1.ReadBoolean('UnitList', true);
+  LoadRecent;
+  ShowStartupInfo;
+  Application.AddOnIdleHandler(@OnIdle);
+  Application.QueueAsyncCall(@Startup, 0);
+End;
+
+Procedure TForm1.FormShow(Sender: TObject);
+Begin
+  // Nicht im FormCreate, sonst skaliert die LCL die gespeicherten Größen bei jedem Start noch mal
+  RestoreWindowSize(self);
+  If WindowState = wsNormal Then Begin // Das Zentrieren der LCL kennt nur die Größe vor dem Laden
+    Left := Screen.WorkAreaLeft + (Screen.WorkAreaWidth - Width) Div 2;
+    Top := Screen.WorkAreaTop + (Screen.WorkAreaHeight - Height) Div 2;
+  End;
+  Panel2.Width := EnsureRange(IniPropStorage1.ReadInteger('UnitListWidth', Panel2.Width), 150, 800);
+End;
+
+Procedure TForm1.Startup(Data: PtrInt);
+Var
+  lp: String;
+  i: Integer;
+Begin
+  For i := 0 To Screen.CustomFormCount - 1 Do Begin
+    If (Screen.CustomForms[i] <> self) And (Screen.CustomForms[i].BorderStyle = bsSizeable) Then RestoreWindowSize(Screen.CustomForms[i]);
+  End;
+  lp := IniPropStorage1.ReadString('LastProject', '');
   // Overrule last Project with a project that is passed as param.
   If ParamCount >= 1 Then Begin
     If FileExists(ParamStr(1)) Then Begin
       lp := ParamStr(1);
+    End
+    Else Begin
+      showmessage('Error, could not find: ' + ParamStr(1));
     End;
   End;
-  ShowStartupInfo;
-  If FileExists(lp) And (lp <> '') Then Begin
+  If (lp <> '') And FileExists(lp) Then Begin
     LoadProject(lp);
   End;
+End;
+
+Procedure TForm1.FormDestroy(Sender: TObject);
+Begin
+  Application.RemoveOnIdleHandler(@OnIdle);
+  fRecent.Free;
+  fProject.Free;
 End;
 
 Procedure TForm1.FormDropFiles(Sender: TObject; Const FileNames: Array Of String
@@ -350,6 +507,37 @@ Procedure TForm1.FormDropFiles(Sender: TObject; Const FileNames: Array Of String
 Begin
   If length(FileNames) = 0 Then exit;
   If StoreChanges() Then LoadProject(FileNames[0]);
+End;
+
+Procedure TForm1.FormKeyDown(Sender: TObject; Var Key: Word; Shift: TShiftState
+  );
+Var
+  InEdit: Boolean;
+Begin
+  If Not fProjectLoaded Then exit;
+  InEdit := ActiveControl Is TCustomEdit;
+  // Alles was nicht als ShortCut eines Menüs geht, weil es entweder mehrere Tasten gibt, oder diese im Editfeld gebraucht werden
+  If (ssCtrl In Shift) And (Key = VK_OEM_PLUS) Then Begin
+    MenuItem58Click(Nil);
+    Key := 0;
+  End;
+  If (ssCtrl In Shift) And (Key = VK_OEM_MINUS) Then Begin
+    MenuItem59Click(Nil);
+    Key := 0;
+  End;
+  If (ssCtrl In Shift) And (Key = VK_A) And (Not InEdit) Then Begin
+    GraphBox1.SelectAll;
+    Key := 0;
+  End;
+  If (Key = VK_ESCAPE) And (Shift = []) Then Begin
+    If InEdit And (Edit1.Text <> '') Then Begin
+      Edit1.Text := '';
+    End
+    Else Begin
+      GraphBox1.SelectNode(-1);
+    End;
+    Key := 0;
+  End;
 End;
 
 Procedure TForm1.FormMouseWheelDown(Sender: TObject; Shift: TShiftState;
@@ -364,23 +552,18 @@ Begin
   Handled := GraphBox1.HandleMouseWheel(Shift, 1, Mouse.CursorPos);
 End;
 
-Procedure TForm1.FormResize(Sender: TObject);
-Begin
-  If label1.Visible Then Begin
-    ShowStartupInfo;
-  End;
-End;
-
 Procedure TForm1.FormCloseQuery(Sender: TObject; Var CanClose: Boolean);
+Var
+  i: Integer;
 Begin
   IniPropStorage1.WriteBoolean('Grid', MenuItem15.Checked);
-  If Not StoreChanges() Then Begin
-    CanClose := false;
-    exit;
+  IniPropStorage1.WriteBoolean('HideIndirect', MenuItem64.Checked);
+  IniPropStorage1.WriteBoolean('UnitList', MenuItem66.Checked);
+  IniPropStorage1.WriteInteger('UnitListWidth', Panel2.Width);
+  For i := 0 To Screen.CustomFormCount - 1 Do Begin
+    If Screen.CustomForms[i].BorderStyle = bsSizeable Then StoreWindowSize(Screen.CustomForms[i]);
   End;
-  If CanClose Then Begin
-    fProject.Free;
-  End;
+  If Not StoreChanges() Then CanClose := false;
 End;
 
 Function TForm1.StoreChanges(): Boolean;
@@ -402,12 +585,7 @@ End;
 Procedure TForm1.Button1Click(Sender: TObject);
 Begin
   // Click to Load *.lpi
-  form2.LoadProjectToLCL(fProject);
-  If form2.SelectLPIAndShow And (form2.ModalResult = mrOK) Then Begin
-    form2.GetProjectFromLCL(fProject);
-    HideStartupInfo;
-    CalculateProject();
-  End;
+  MenuItem51Click(Nil);
 End;
 
 Procedure TForm1.Button2Click(Sender: TObject);
@@ -425,25 +603,41 @@ End;
 
 Procedure TForm1.MenuItem11Click(Sender: TObject);
 Var
-  n: TNode;
   i: Integer;
 Begin
   // Hide Externals = Alle die die nicht in fFiles sind !
   For i := 0 To GraphBox1.Graph.NodeCount - 1 Do Begin
-    n := GraphBox1.Graph.Node[i];
-    n.Visible := (NameInList(fFiles, n.Name) <> -1);
-    If Not n.Visible Then Begin // Wir schalten nur ab, nicht an !
-      GraphBox1.Graph.Node[i] := n;
+    If NameInList(fFiles, GraphBox1.Graph.GetNodeName(i)) = -1 Then Begin // Wir schalten nur ab, nicht an !
+      GraphBox1.Graph.HideNode(i);
+      GraphBox1.Graph.DeSelect(i);
     End;
   End;
+  MenuItem63.Checked := false;
+  ToolButton16.Down := false;
   GraphBox1.Invalidate;
+  UpdateUnitList;
+  GraphboxSelectionChanged(Nil);
 End;
 
 Procedure TForm1.MenuItem12Click(Sender: TObject);
+Var
+  i: Integer;
+  Hidden: TIntegerDynArray;
 Begin
   // Show all
+  Hidden := Nil;
+  For i := 0 To GraphBox1.Graph.NodeCount - 1 Do Begin
+    If Not GraphBox1.Graph.IsNodeVisible(i) Then Begin
+      setlength(Hidden, length(Hidden) + 1);
+      Hidden[high(Hidden)] := i;
+    End;
+  End;
   GraphBox1.Graph.ShowAllNodes();
-  GraphBox1.Invalidate;
+  GraphBox1.SeparateNodes(Hidden); // Alles was bisher Unsichtbar war soll nicht auf den anderen liegen
+  MenuItem63.Checked := true;
+  ToolButton16.Down := true;
+  GraphBox1.FitToWindow;
+  UpdateUnitList;
 End;
 
 Procedure TForm1.MenuItem13Click(Sender: TObject);
@@ -453,7 +647,7 @@ Begin
     form4.ShowModal;
   End
   Else Begin
-    showmessage('Error, nothing to load.');
+    showmessage('There are no units to analyze, please check the file list in the project settings (F4).');
   End;
 End;
 
@@ -464,7 +658,7 @@ Begin
     form3.ShowModal;
   End
   Else Begin
-    showmessage('Error, nothing to load.');
+    showmessage('There are no units to analyze, please check the file list in the project settings (F4).');
   End;
 End;
 
@@ -516,7 +710,7 @@ Begin
     GraphBox1.Invalidate;
   End
   Else Begin
-    Showmessage('Error, no selected nodes, please select nodes first.');
+    Showmessage('Please select at least one unit first.');
   End;
 End;
 
@@ -537,7 +731,7 @@ Begin
     GraphBox1.Invalidate;
   End
   Else Begin
-    Showmessage('Error, no selected nodes, please select nodes first.');
+    Showmessage('Please select at least one unit first.');
   End;
 End;
 
@@ -558,7 +752,7 @@ Begin
     GraphBox1.Invalidate;
   End
   Else Begin
-    Showmessage('Error, no selected nodes, please select nodes first.');
+    Showmessage('Please select at least one unit first.');
   End;
 End;
 
@@ -579,7 +773,7 @@ Begin
     GraphBox1.Invalidate;
   End
   Else Begin
-    Showmessage('Error, no selected nodes, please select nodes first.');
+    Showmessage('Please select at least one unit first.');
   End;
 End;
 
@@ -606,7 +800,7 @@ Begin
     form5.ShowModal;
   End
   Else Begin
-    showmessage('Error, nothing to load.');
+    showmessage('There are no units to analyze, please check the file list in the project settings (F4).');
   End;
 End;
 
@@ -676,8 +870,6 @@ Begin
   fProject.Clear;
   fFiles := Nil;
   GraphBox1.Graph.Clear;
-  GraphBox1.FitToWindow;
-  caption := fdefcaption;
   IniPropStorage1.WriteString('LastProject', '');
   ShowStartupInfo;
 End;
@@ -797,6 +989,7 @@ End;
 Procedure TForm1.MenuItem3Click(Sender: TObject);
 Begin
   // Load Project
+  If fRecent.Count > 0 Then OpenDialog1.InitialDir := ExtractFilePath(fRecent[0]);
   If OpenDialog1.Execute And StoreChanges() Then Begin
     LoadProject(OpenDialog1.FileName);
   End;
@@ -856,6 +1049,7 @@ Var
   png: TPortableNetworkGraphic;
 Begin
   // Export as image
+  SaveDialog2.FileName := fProject.Name + '.png';
   If SaveDialog2.Execute Then Begin
     png := GraphBox1.RenderToPNG;
     png.SaveToFile(SaveDialog2.FileName);
@@ -866,6 +1060,7 @@ End;
 Procedure TForm1.MenuItem4Click(Sender: TObject);
 Begin
   // Save Project
+  If Not fProjectLoaded Then exit;
   If fProject.Filename <> '' Then Begin
     SaveProject(fProject.Filename);
   End
@@ -877,8 +1072,10 @@ End;
 Procedure TForm1.MenuItem51Click(Sender: TObject);
 Begin
   // New Project with .lpi File
-  MenuItem2Click(Nil);
-  If Not fProject.Changed Then Button1Click(Nil); // Sonst wurde das Anlegen des neuen Projektes abgebrochen
+  If fRecent.Count > 0 Then OpenDialog3.InitialDir := ExtractFilePath(fRecent[0]);
+  If OpenDialog3.Execute And StoreChanges() Then Begin
+    LoadProject(OpenDialog3.FileName);
+  End;
 End;
 
 Procedure TForm1.MenuItem52Click(Sender: TObject);
@@ -887,9 +1084,11 @@ Var
 Begin
   // Open Code
   list := GetSelectedFileList();
-  If length(list) > 0 Then Begin
-    form13.OpenFile(fProject, list[0].Filename);
+  If (GraphBox1.SelectedCount = 0) Or (length(list) = 0) Or ((length(list) = length(fFiles)) And (length(fFiles) > 1)) Then Begin
+    showmessage('Please select a unit of the project first.');
+    exit;
   End;
+  form13.OpenFile(fProject, list[0].Filename);
 End;
 
 Procedure TForm1.MenuItem53Click(Sender: TObject);
@@ -909,33 +1108,142 @@ End;
 Procedure TForm1.MenuItem54Click(Sender: TObject);
 Var
   c: TLineComments;
-  i, j: Integer;
-  n: TNode;
-  nam: String;
+  i: Integer;
 Begin
   // Mark Files with comments
   c := fProject.GetLineComments();
-  For i := 0 To high(c) Do Begin
-    nam := ExtractFileNameOnly(c[i].Filename);
-    nam := ExtractFileNameWithoutExt(nam);
-    For j := 0 To GraphBox1.Graph.NodeCount - 1 Do Begin
-      n := GraphBox1.Graph.Node[j];
-      If GraphBox1.Graph.Node[j].Name = nam Then Begin
-        n := GraphBox1.Graph.Node[j];
-        n.Marked := true;
-        GraphBox1.Graph.Node[j] := n;
-        GraphBox1.Invalidate;
-      End;
-    End;
+  If length(c) = 0 Then Begin
+    showmessage('There are no comments in this project.' + LineEnding +
+      'To add one, open the code of a unit and click on a line number.');
+    exit;
   End;
+  For i := 0 To high(c) Do Begin
+    GraphBox1.Graph.MarkNode(GraphBox1.Graph.GetNodeIndexByName(ExtractFileNameOnly(c[i].Filename)));
+  End;
+  GraphBox1.Invalidate;
 End;
 
 Procedure TForm1.MenuItem5Click(Sender: TObject);
 Begin
   // Save Project As
+  If fProject.FileName <> '' Then Begin
+    SaveDialog1.FileName := fProject.FileName;
+  End
+  Else Begin
+    SaveDialog1.InitialDir := fProject.RootFolder;
+    SaveDialog1.FileName := fProject.Name + '.fpu';
+  End;
   If SaveDialog1.Execute Then Begin
     SaveProject(SaveDialog1.Filename);
   End;
+End;
+
+Procedure TForm1.MenuItem57Click(Sender: TObject);
+Begin
+  // Search unit
+  If Not MenuItem66.Checked Then Begin
+    MenuItem66.Checked := true;
+    MenuItem66Click(Nil);
+  End;
+  Edit1.SetFocus;
+  Edit1.SelectAll;
+End;
+
+Procedure TForm1.MenuItem58Click(Sender: TObject);
+Begin
+  GraphBox1.ZoomBy(1.25);
+End;
+
+Procedure TForm1.MenuItem59Click(Sender: TObject);
+Begin
+  GraphBox1.ZoomBy(1 / 1.25);
+End;
+
+Procedure TForm1.MenuItem60Click(Sender: TObject);
+Begin
+  GraphBox1.ZoomReset;
+End;
+
+Procedure TForm1.MenuItem61Click(Sender: TObject);
+Begin
+  GraphBox1.FitToWindow;
+End;
+
+Procedure TForm1.MenuItem63Click(Sender: TObject);
+Var
+  i: Integer;
+  Externals: TIntegerDynArray;
+Begin
+  // Show / Hide Externals
+  If MenuItem63.Checked Then Begin
+    MenuItem11Click(Nil);
+  End
+  Else Begin
+    Externals := Nil;
+    For i := 0 To GraphBox1.Graph.NodeCount - 1 Do Begin
+      If NameInList(fFiles, GraphBox1.Graph.GetNodeName(i)) = -1 Then Begin
+        GraphBox1.Graph.ShowNode(i);
+        setlength(Externals, length(Externals) + 1);
+        Externals[high(Externals)] := i;
+      End;
+    End;
+    GraphBox1.SeparateNodes(Externals);
+    MenuItem63.Checked := true;
+    ToolButton16.Down := true;
+    UpdateUnitList;
+  End;
+  GraphBox1.FitToWindow;
+End;
+
+Procedure TForm1.MenuItem64Click(Sender: TObject);
+Begin
+  // Hide indirect dependencies
+  MenuItem64.Checked := Not MenuItem64.Checked;
+  ToolButton17.Down := MenuItem64.Checked;
+  GraphBox1.HideIndirectEdges := MenuItem64.Checked;
+End;
+
+Procedure TForm1.MenuItem65Click(Sender: TObject);
+Begin
+  // Show outline of hidden units
+  GraphBox1.ShowHiddenNodes := MenuItem65.Checked;
+End;
+
+Procedure TForm1.MenuItem66Click(Sender: TObject);
+Begin
+  // Show unit list
+  Panel2.Visible := fProjectLoaded And MenuItem66.Checked;
+  Splitter1.Visible := Panel2.Visible;
+  Splitter1.Left := Panel2.Width; // Sonst landet er ggf. Links von der Liste
+End;
+
+Procedure TForm1.MenuItem68Click(Sender: TObject);
+Begin
+  // Mouse and keyboard
+  MessageDlg('Mouse and keyboard',
+    'Click: select a unit, this highlights its dependencies' + LineEnding +
+    'Ctrl + click: add or remove a unit from the selection' + LineEnding +
+    'Double click: choose what to show of the unit' + LineEnding +
+    'Drag a unit: move all selected units' + LineEnding +
+    'Drag the background: select all units inside the rectangle' + LineEnding +
+    LineEnding +
+    'Ctrl + mouse wheel: zoom' + LineEnding +
+    'Mouse wheel, shift + mouse wheel: scroll up / down, left / right' + LineEnding +
+    'Drag with the middle mouse button (or space + left button): move the view' + LineEnding +
+    LineEnding +
+    'Ctrl + F: search a unit' + LineEnding +
+    'Ctrl + A, Esc: select all units, select nothing' + LineEnding +
+    'Ctrl + E: open the code of the selected unit' + LineEnding +
+    'Ctrl + 1 .. 5: statistics, classes, complexity, callgraph, charts' + LineEnding +
+    'F8, Ctrl + 0: fit to window, 100%', mtInformation, [mbOK], 0);
+End;
+
+Procedure TForm1.MenuItem69Click(Sender: TObject);
+Begin
+  // About
+  MessageDlg('About', fdefcaption + LineEnding + LineEnding +
+    'Static code analysis for Free Pascal projects.' + LineEnding +
+    'https://github.com/PascalCorpsman/fpc_understand', mtInformation, [mbOK], 0);
 End;
 
 Procedure TForm1.MenuItem6Click(Sender: TObject);
@@ -945,12 +1253,13 @@ End;
 
 Procedure TForm1.MenuItem8Click(Sender: TObject);
 Begin
+  // Project settings
   form2.LoadProjectToLCL(fProject);
   If form2.ShowModal = mrOK Then Begin
     form2.GetProjectFromLCL(fProject);
-    caption := fdefcaption + ': ' + fProject.Name;
-    CalculateProject();
+    fProject.Change();
     HideStartupInfo;
+    CalculateProject();
   End;
 End;
 
@@ -996,7 +1305,7 @@ Begin
     n := GraphBox1.Graph.Node[i];
     If NameInList(fFiles, GraphBox1.Graph.Node[i].Name) = -1 Then Begin
       n.Color := ColorExternal;
-      n.Visible := false; // Hide Externals via default
+      n.Visible := MenuItem63.Checked; // Hide Externals via default
       If i >= GraphBox1.Graph.NodeCount - NewCount Then Begin
         setlength(NewExternals, length(NewExternals) + 1);
         NewExternals[high(NewExternals)] := i;
@@ -1025,39 +1334,507 @@ End;
 
 Procedure TForm1.ShowStartupInfo;
 Begin
-  label1.BringToFront;
-  label2.BringToFront;
-
-  Label1.top := height Div 2 - Scale96ToFont(88);
-  Label1.left := (width - label1.Width) Div 2;
-
-  Button2.left := (width - button2.Width) Div 2;
-  Button2.top := Label1.Top + Label1.Height + Scale96ToForm(8);
-
-  Label2.left := (width - label2.Width) Div 2;
-  Label2.top := button2.Top + button2.Height + Scale96ToForm(8);
-
-  Button1.left := (width - button1.Width) Div 2;
-  Button1.top := label2.Top + label2.Height + Scale96ToForm(8);
-
-  label1.visible := true;
-  label2.visible := true;
-  button1.Visible := true;
-  button2.Visible := true;
+  fProjectLoaded := false;
+  Panel1.Visible := false;
+  Panel2.Visible := false;
+  Splitter1.Visible := false;
+  Panel3.Visible := true;
+  fProjectInfo := '';
+  UpdateRecent;
+  UpdateCaption;
+  UpdateStatus;
+  UpdateControls;
 End;
 
 Procedure TForm1.HideStartupInfo;
 Begin
-  label1.visible := false;
-  label2.visible := false;
-  button1.Visible := false;
-  button2.Visible := false;
+  fProjectLoaded := true;
+  Panel3.Visible := false;
+  Panel1.Visible := true;
+  MenuItem66Click(Nil); // Die Unit Liste, wenn sie gewünscht ist
+  // Ohne Fokus springt dieser beim 1. Klick ins Suchfeld und schließt damit das gerade geöffnete Menü wieder
+  If Panel1.CanFocus Then Panel1.SetFocus;
+End;
+
+Procedure TForm1.OnIdle(Sender: TObject; Var Done: Boolean);
+Begin
+  If fChangedInCaption <> (fProjectLoaded And fProject.Changed) Then UpdateCaption;
+End;
+
+Procedure TForm1.UpdateCaption;
+Var
+  s: String;
+Begin
+  fChangedInCaption := fProjectLoaded And fProject.Changed;
+  s := fdefcaption;
+  If fProjectLoaded Then s := s + ': ' + fProject.Name;
+  If fChangedInCaption Then s := s + '*';
+  Caption := s;
+End;
+
+Procedure TForm1.UpdateControls;
+Var
+  i: Integer;
+  HasUnits, HasSelection: Boolean;
+Begin
+  HasUnits := fProjectLoaded And (length(fFiles) > 0);
+  HasSelection := fProjectLoaded And (GraphBox1.SelectedCount > 0);
+  For i := 1 To ToolBar1.ButtonCount - 1 Do Begin // Öffnen geht immer
+    ToolBar1.Buttons[i].Enabled := HasUnits;
+  End;
+  ToolButton2.Enabled := fProjectLoaded;
+  ToolButton3.Enabled := fProjectLoaded;
+  MenuItem4.Enabled := fProjectLoaded;
+  MenuItem5.Enabled := fProjectLoaded;
+  MenuItem43.Enabled := HasUnits;
+  MenuItem16.Enabled := fProjectLoaded;
+  MenuItem53.Enabled := fProjectLoaded;
+  For i := 0 To MenuItem50.Count - 1 Do MenuItem50.Items[i].Enabled := HasUnits;
+  For i := 0 To MenuItem62.Count - 1 Do MenuItem62.Items[i].Enabled := fProjectLoaded;
+  For i := 0 To MenuItem7.Count - 1 Do MenuItem7.Items[i].Enabled := HasUnits;
+  MenuItem15.Enabled := true;
+  MenuItem70.Enabled := HasSelection;
+  MenuItem19.Enabled := HasSelection;
+  MenuItem20.Enabled := HasSelection;
+  MenuItem21.Enabled := HasSelection;
+  MenuItem22.Enabled := HasSelection;
+End;
+
+Procedure TForm1.UpdateStatus;
+Var
+  cnt: Integer;
+Begin
+  If Not fProjectLoaded Then Begin
+    StatusBar1.Panels[0].Text := '';
+    StatusBar1.Panels[1].Text := '';
+    StatusBar1.Panels[2].Text := '';
+    exit;
+  End;
+  StatusBar1.Panels[0].Text := fProjectInfo;
+  cnt := GraphBox1.SelectedCount;
+  Case cnt Of
+    0: StatusBar1.Panels[1].Text := 'Nothing selected, all units will be analyzed';
+    1: StatusBar1.Panels[1].Text := '1 unit selected';
+  Else Begin
+      StatusBar1.Panels[1].Text := inttostr(cnt) + ' units selected';
+    End;
+  End;
+  StatusBar1.Panels[2].Text := 'Zoom ' + inttostr(round(GraphBox1.Zoom * 100)) + '%';
+End;
+
+Procedure TForm1.UpdateUnitList;
+Type
+  TUnitInfo = Record
+    Name: String;
+    Lines: Integer;
+    CC: Integer;
+    External: Boolean;
+    NodeIndex: Integer;
+  End;
+
+  Function Compare(Const a, b: TUnitInfo): Integer;
+  Begin
+    result := ord(a.External) - ord(b.External); // Die Externen immer nach unten
+    If result <> 0 Then exit;
+    Case fListSort Of
+      1: result := a.Lines - b.Lines;
+      2: result := a.CC - b.CC;
+    End;
+    If result = 0 Then Begin
+      result := CompareText(a.Name, b.Name);
+      If fListSort <> 0 Then exit; // Bei gleichen Werten immer Alphabetisch aufsteigend
+    End;
+    If fListSortDescending Then result := -result;
+  End;
+
+Const
+  Captions: Array[0..2] Of String = ('Unit', 'Lines', 'Max CC');
+Var
+  Units: Array Of TUnitInfo;
+  u: TUnitInfo;
+  i, j, index: Integer;
+  filter: String;
+  Item: TListItem;
+Begin
+  // 1. Alles einsammeln was angezeigt werden soll
+  Units := Nil;
+  filter := lowercase(trim(Edit1.Text));
+  For i := 0 To GraphBox1.Graph.NodeCount - 1 Do Begin
+    u.Name := GraphBox1.Graph.GetNodeName(i);
+    u.NodeIndex := i;
+    If (filter <> '') And (pos(filter, lowercase(u.Name)) = 0) Then Continue;
+    index := NameInList(fFiles, u.Name);
+    u.External := index = -1;
+    If u.External And (Not MenuItem63.Checked) Then Continue;
+    u.Lines := 0;
+    u.CC := 0;
+    If Not u.External Then Begin
+      u.Lines := fFiles[index].FileInfo.NumberOfTotalLines;
+      j := MostComplexMethod(index);
+      If j <> -1 Then u.CC := fFiles[index].Methods[j].CC;
+    End;
+    // Sortiert einfügen
+    j := length(Units);
+    setlength(Units, j + 1);
+    While (j > 0) And (Compare(u, Units[j - 1]) < 0) Do Begin
+      Units[j] := Units[j - 1];
+      dec(j);
+    End;
+    Units[j] := u;
+  End;
+  // 2. Anzeigen
+  For i := 0 To 2 Do Begin
+    ListView1.Columns[i].Caption := Captions[i];
+    If i = fListSort Then Begin
+      ListView1.Columns[i].Caption := Captions[i] + IfThen(fListSortDescending, ' ▼', ' ▲');
+    End;
+  End;
+  fUpdatingSelection := true;
+  ListView1.BeginUpdate;
+  ListView1.Items.Clear;
+  For i := 0 To high(Units) Do Begin
+    Item := ListView1.Items.Add;
+    Item.Caption := Units[i].Name;
+    If Units[i].External Then Begin
+      Item.SubItems.Add('external');
+      Item.SubItems.Add('');
+    End
+    Else Begin
+      Item.SubItems.Add(inttostr(Units[i].Lines));
+      Item.SubItems.Add(inttostr(Units[i].CC));
+    End;
+    Item.Selected := GraphBox1.Graph.GetSelected(Units[i].NodeIndex);
+  End;
+  ListView1.EndUpdate;
+  fUpdatingSelection := false;
+End;
+
+Procedure TForm1.UpdateDetails;
+
+  Procedure AddList(Const aCaption: String; Const List: TStringList);
+  Var
+    Root, Node: TTreeNode;
+    k: Integer;
+    IsExternal: Boolean;
+  Begin
+    Root := TreeView1.Items.Add(Nil, aCaption + ' (' + inttostr(List.Count) + ')');
+    For IsExternal := false To true Do Begin // Die Units des Projektes zuerst
+      For k := 0 To List.Count - 1 Do Begin
+        If (NameInList(fFiles, List[k]) = -1) <> IsExternal Then Continue;
+        Node := TreeView1.Items.AddChild(Root, List[k] + IfThen(IsExternal, ' (external)', ''));
+        Node.Data := Pointer(PtrUInt(GraphBox1.Graph.GetNodeIndexByName(List[k]) + 1)); // +1 damit Nil = Kein Knoten
+      End;
+    End;
+    Root.Expanded := true;
+  End;
+
+Var
+  i, j, cnt, index, SelIndex: Integer;
+  n: TNode;
+  UsesList, UsedByList: TStringList;
+Begin
+  SelIndex := -1;
+  cnt := 0;
+  UsesList := TStringList.Create;
+  UsesList.Sorted := true;
+  UsesList.Duplicates := dupIgnore;
+  UsedByList := TStringList.Create;
+  UsedByList.Sorted := true;
+  UsedByList.Duplicates := dupIgnore;
+  For i := 0 To GraphBox1.Graph.NodeCount - 1 Do Begin
+    n := GraphBox1.Graph.Node[i];
+    If n.Selected Then Begin
+      inc(cnt);
+      SelIndex := i;
+    End;
+    For j := 0 To high(n.Edges) Do Begin
+      If n.Selected = GraphBox1.Graph.GetSelected(n.Edges[j].EndIndex) Then Continue;
+      If n.Selected Then Begin
+        UsesList.Add(GraphBox1.Graph.GetNodeName(n.Edges[j].EndIndex));
+      End
+      Else Begin
+        UsedByList.Add(n.Name);
+      End;
+    End;
+  End;
+  TreeView1.BeginUpdate;
+  TreeView1.Items.Clear;
+  Case cnt Of
+    0: Label6.Caption := 'Select a unit to see its dependencies.';
+    1: Begin
+        n := GraphBox1.Graph.Node[SelIndex];
+        index := NameInList(fFiles, n.Name);
+        If index = -1 Then Begin
+          Label6.Caption := n.Name + LineEnding + 'not part of the project';
+        End
+        Else Begin
+          Label6.Caption := fFiles[index].Filename + LineEnding +
+            format('%d lines, %d methods, %d classes', [fFiles[index].FileInfo.NumberOfTotalLines, length(fFiles[index].Methods), length(fFiles[index].FileInfo.aClasses)]);
+          j := MostComplexMethod(index);
+          If j <> -1 Then Begin
+            Label6.Caption := Label6.Caption + LineEnding +
+              'highest complexity: ' + inttostr(fFiles[index].Methods[j].CC) + ' (' + fFiles[index].Methods[j].Name + ')';
+          End;
+        End;
+      End;
+  Else Begin
+      Label6.Caption := inttostr(cnt) + ' units selected';
+    End;
+  End;
+  If cnt > 0 Then Begin
+    AddList('Uses', UsesList);
+    AddList('Used by', UsedByList);
+  End;
+  TreeView1.EndUpdate;
+  UsesList.Free;
+  UsedByList.Free;
+End;
+
+Procedure TForm1.SelectUnit(NodeIndex: Integer);
+Begin
+  If (NodeIndex < 0) Or (NodeIndex >= GraphBox1.Graph.NodeCount) Then exit;
+  If Not GraphBox1.Graph.IsNodeVisible(NodeIndex) Then Begin
+    GraphBox1.Graph.ShowNode(NodeIndex);
+    GraphBox1.SeparateNodes(TIntegerDynArray.Create(NodeIndex));
+  End;
+  GraphBox1.SelectNode(NodeIndex);
+  GraphBox1.CenterNode(NodeIndex);
+End;
+
+Procedure TForm1.Edit1Change(Sender: TObject);
+Begin
+  UpdateUnitList;
+End;
+
+Procedure TForm1.Edit1KeyDown(Sender: TObject; Var Key: Word; Shift: TShiftState
+  );
+Begin
+  If ListView1.Items.Count = 0 Then exit;
+  Case key Of
+    VK_RETURN: Begin
+        SelectUnit(GraphBox1.Graph.GetNodeIndexByName(ListView1.Items[0].Caption));
+        key := 0;
+      End;
+    VK_DOWN: Begin
+        ListView1.SetFocus;
+        If ListView1.SelCount = 0 Then ListView1.Items[0].Selected := true;
+        key := 0;
+      End;
+  End;
+End;
+
+Procedure TForm1.ListView1ColumnClick(Sender: TObject; Column: TListColumn);
+Begin
+  If fListSort = Column.Index Then Begin
+    fListSortDescending := Not fListSortDescending;
+  End
+  Else Begin
+    fListSort := Column.Index;
+    fListSortDescending := fListSort <> 0; // Bei Zahlen interessieren zuerst die Großen
+  End;
+  UpdateUnitList;
+End;
+
+Procedure TForm1.ListView1DblClick(Sender: TObject);
+Begin
+  If (ListView1.SelCount = 1) Then MenuItem52Click(Nil);
+End;
+
+Procedure TForm1.ListView1SelectItem(Sender: TObject; Item: TListItem;
+  Selected: Boolean);
+Var
+  i, index: Integer;
+Begin
+  If fUpdatingSelection Then exit;
+  fUpdatingSelection := true; // Der Graph darf die Liste jetzt nicht wieder Rückwärts ändern
+  GraphBox1.Graph.DeSelectAll();
+  index := -1;
+  For i := 0 To ListView1.Items.Count - 1 Do Begin
+    If ListView1.Items[i].Selected Then Begin
+      index := GraphBox1.Graph.GetNodeIndexByName(ListView1.Items[i].Caption);
+      GraphBox1.Graph.Select(index);
+    End;
+  End;
+  If Selected And assigned(Item) Then index := GraphBox1.Graph.GetNodeIndexByName(Item.Caption);
+  If index <> -1 Then GraphBox1.CenterNode(index);
+  GraphBox1.Invalidate;
+  UpdateDetails;
+  UpdateStatus;
+  UpdateControls;
+  fUpdatingSelection := false;
+End;
+
+Procedure TForm1.TreeView1DblClick(Sender: TObject);
+Begin
+  If assigned(TreeView1.Selected) And assigned(TreeView1.Selected.Data) Then Begin
+    SelectUnit(Integer(PtrUInt(TreeView1.Selected.Data)) - 1);
+  End;
+End;
+
+Procedure TForm1.TreeView1KeyDown(Sender: TObject; Var Key: Word;
+  Shift: TShiftState);
+Begin
+  If key = VK_RETURN Then Begin
+    TreeView1DblClick(Nil);
+    key := 0;
+  End;
+End;
+
+Procedure TForm1.ToolButton16Click(Sender: TObject);
+Begin
+  MenuItem63Click(Nil);
+End;
+
+Procedure TForm1.ToolButton17Click(Sender: TObject);
+Begin
+  MenuItem64Click(Nil);
+End;
+
+Procedure TForm1.PopupMenu1Popup(Sender: TObject);
+Var
+  HasSelection: Boolean;
+Begin
+  HasSelection := GraphBox1.SelectedCount > 0;
+  MenuItem71.Enabled := HasSelection;
+  MenuItem27.Enabled := HasSelection;
+  MenuItem28.Enabled := HasSelection;
+  MenuItem31.Enabled := HasSelection;
+  MenuItem32.Enabled := HasSelection;
+  MenuItem42.Enabled := HasSelection;
+  MenuItem35.Enabled := HasSelection;
+  MenuItem36.Enabled := HasSelection;
+  MenuItem37.Enabled := HasSelection;
+  MenuItem38.Enabled := HasSelection;
+End;
+
+Procedure TForm1.LoadRecent;
+Var
+  i: Integer;
+  s: String;
+Begin
+  fRecent.Clear;
+  For i := 0 To MaxRecentProjects - 1 Do Begin
+    s := IniPropStorage1.ReadString('Recent' + inttostr(i), '');
+    If s <> '' Then fRecent.Add(s);
+  End;
+  // Wer von einer älteren Version kommt hat noch keine Liste, aber ggf. ein letztes Projekt
+  s := IniPropStorage1.ReadString('LastProject', '');
+  If (fRecent.Count = 0) And (s <> '') And FileExists(s) Then fRecent.Add(s);
+End;
+
+Procedure TForm1.AddRecent(aFilename: String);
+Var
+  i: Integer;
+Begin
+  i := fRecent.IndexOf(aFilename);
+  If i <> -1 Then fRecent.Delete(i);
+  fRecent.Insert(0, aFilename);
+  While fRecent.Count > MaxRecentProjects Do fRecent.Delete(fRecent.Count - 1);
+  UpdateRecent;
+End;
+
+Procedure TForm1.RemoveRecent(aFilename: String);
+Var
+  i: Integer;
+Begin
+  i := fRecent.IndexOf(aFilename);
+  If i <> -1 Then fRecent.Delete(i);
+  UpdateRecent;
+End;
+
+Procedure TForm1.UpdateRecent;
+Var
+  i: Integer;
+  s: String;
+  m: TMenuItem;
+Begin
+  ListBox1.Items.Clear;
+  MenuItem56.Clear;
+  For i := 0 To MaxRecentProjects - 1 Do Begin
+    s := '';
+    If i < fRecent.Count Then s := fRecent[i];
+    IniPropStorage1.WriteString('Recent' + inttostr(i), s);
+    If s = '' Then Continue;
+    ListBox1.Items.Add(ExtractFileName(s) + '   (' + ExtractFileDir(s) + ')');
+    m := TMenuItem.Create(MenuItem56);
+    m.Caption := StringReplace(s, '&', '&&', [rfReplaceAll]);
+    m.Tag := i;
+    m.OnClick := @RecentClick;
+    MenuItem56.Add(m);
+  End;
+  MenuItem56.Enabled := fRecent.Count > 0;
+  ListBox1.Visible := fRecent.Count > 0;
+  Label1.Visible := ListBox1.Visible;
+  // Ohne Liste rutschen die ersten Schritte nach oben
+  Label5.Top := IfThen(ListBox1.Visible, ListBox1.Top + ListBox1.Height + Scale96ToForm(14), Label1.Top);
+  Label7.Top := Label5.Top + Scale96ToForm(22);
+End;
+
+Procedure TForm1.RecentClick(Sender: TObject);
+Begin
+  OpenRecent((Sender As TMenuItem).Tag);
+End;
+
+Procedure TForm1.OpenRecent(Index: Integer);
+Var
+  fn: String;
+Begin
+  If (Index < 0) Or (Index >= fRecent.Count) Then exit;
+  fn := fRecent[Index];
+  If Not FileExists(fn) Then Begin
+    showmessage('Error, could not find: ' + fn + LineEnding + 'It will be removed from the list.');
+    RemoveRecent(fn);
+    exit;
+  End;
+  If StoreChanges() Then LoadProject(fn);
+End;
+
+Procedure TForm1.ListBox1KeyDown(Sender: TObject; Var Key: Word;
+  Shift: TShiftState);
+Begin
+  If Key = VK_RETURN Then Begin
+    Key := 0;
+    OpenRecent(ListBox1.ItemIndex);
+  End;
+End;
+
+Procedure TForm1.ListBox1MouseUp(Sender: TObject; Button: TMouseButton;
+  Shift: TShiftState; X, Y: Integer);
+Begin
+  If Button = mbLeft Then OpenRecent(ListBox1.ItemAtPos(point(x, y), true));
 End;
 
 Procedure TForm1.GraphboxDblClick(Sender: TObject);
 Begin
   // Popup zur Auswahl was gemacht werden soll ;)
+  MenuItem52.Enabled := GraphBox1.SelectedCount > 0;
   PopupMenu2.PopUp;
+End;
+
+Procedure TForm1.GraphboxSelectionChanged(Sender: TObject);
+Var
+  i, index: Integer;
+  First: TListItem;
+Begin
+  If Not fUpdatingSelection Then Begin
+    fUpdatingSelection := true;
+    First := Nil;
+    For i := 0 To ListView1.Items.Count - 1 Do Begin
+      index := GraphBox1.Graph.GetNodeIndexByName(ListView1.Items[i].Caption);
+      ListView1.Items[i].Selected := GraphBox1.Graph.GetSelected(index);
+      If ListView1.Items[i].Selected And (Not assigned(First)) Then First := ListView1.Items[i];
+    End;
+    If assigned(First) Then First.MakeVisible(false);
+    fUpdatingSelection := false;
+  End;
+  UpdateDetails;
+  UpdateStatus;
+  UpdateControls;
+End;
+
+Procedure TForm1.GraphboxViewChanged(Sender: TObject);
+Begin
+  UpdateStatus;
 End;
 
 Procedure TForm1.GraphboxNodesMoved(Sender: TObject);
@@ -1163,14 +1940,18 @@ Procedure TForm1.CalculateProject;
 Var
   FileList: TFileList;
   PathList: TPathList;
-  i: Integer;
+  i, j, Missing, Lines, Methods: Integer;
   FPCParser: TFPCParser;
   f: TProjectFileInfo;
   t: Int64;
   SearchPaths: TStringlist;
   Errors: String;
 Begin
+  Screen.Cursor := crHourGlass;
   t := GetTickCount64;
+  Missing := 0;
+  Lines := 0;
+  Methods := 0;
   Errors := '';
   fFiles := Nil;
   FileList := GetFileList(fProject.RootFolder, fProject.LPISource, RelativeFileListToAbsoluteFileList(fProject.RootFolder, fProject.Files));
@@ -1192,9 +1973,21 @@ Begin
         f.Methods := FPCParser.ProcInfos;
         setlength(fFiles, high(fFiles) + 2);
         fFiles[high(fFiles)] := f;
+        Lines := Lines + f.FileInfo.NumberOfTotalLines;
+        Methods := Methods + length(f.Methods);
       End
       Else Begin
         Errors := Errors + LineEnding + f.Filename + ': ' + FPCParser.LastError;
+      End;
+    End
+    Else If Not FileExists(FileList[i].FileName) Then Begin
+      // Fehlt die Datei nur, oder hat sie der User abgeschaltet ?
+      inc(Missing);
+      For j := 0 To high(fProject.Files) Do Begin
+        If (Not fProject.Files[j].Enabled) And (ConcatRelativePath(fProject.RootFolder, fProject.Files[j].FileName) = FileList[i].FileName) Then Begin
+          dec(Missing);
+          break;
+        End;
       End;
     End;
   End;
@@ -1202,11 +1995,15 @@ Begin
   FPCParser.free;
   UpdateFileDependencies;
   t := GetTickCount64 - t;
-  //t := t Div 1000;
-  //If t > 2 Then Begin
-  //ShowMessage(inttostr(t));
-  //End;
-  caption := fdefcaption + ': ' + fProject.Name + ', loaded in ' + inttostr(t) + 'ms';
+  Screen.Cursor := crDefault;
+  fProjectInfo := format('%d units, %d lines, %d methods, ', [length(fFiles), Lines, Methods]);
+  If Missing > 0 Then fProjectInfo := fProjectInfo + format('%d files not found, ', [Missing]);
+  fProjectInfo := fProjectInfo + format('loaded in %dms', [t]);
+  GraphBox1.LegendStripes := 'complexity of the most complex method';
+  GraphBox1.SetLegendStripeColors([fProject.CCColors.ColorGood, fProject.CCColors.ColorModerate, fProject.CCColors.ColorComplex, fProject.CCColors.ColorUnstable]);
+  UpdateCaption;
+  UpdateUnitList;
+  GraphboxSelectionChanged(Nil);
   If Errors <> '' Then Begin
     showmessage('The following files could not be analyzed:' + Errors);
   End;
@@ -1239,6 +2036,7 @@ Begin
   ini.free;
   HideStartupInfo;
   IniPropStorage1.WriteString('LastProject', aFilename);
+  AddRecent(aFilename);
   fProject.LoadFromFile(aFilename);
   // Laden der der Knoten Informationen
   ini := TIniFile.Create(aFilename);
@@ -1255,7 +2053,6 @@ Begin
     GraphBox1.Graph.Node[index] := node;
   End;
   ini.free;
-  caption := fdefcaption + ': ' + fProject.Name;
   CalculateProject;
   GraphBox1.FitToWindow(0.5);
 End;
@@ -1268,8 +2065,12 @@ Begin
   fProject.Name := ExtractFileNameOnly(aFilename);
   fProject.RootFolder := ExtractFilePath(aFilename);
   fProject.LPISource := ExtractFileName(aFilename);
+  IniPropStorage1.WriteString('LastProject', aFilename);
+  AddRecent(aFilename);
   HideStartupInfo;
   CalculateProject;
+  fProject.NotChanged(); // So lange der User nichts gemacht hat, gibt es auch nichts was verloren gehen könnte
+  UpdateCaption;
 End;
 
 Procedure TForm1.SaveProject(aFilename: String);
@@ -1279,6 +2080,7 @@ Var
   i: Integer;
 Begin
   IniPropStorage1.WriteString('LastProject', aFilename);
+  AddRecent(aFilename);
   fProject.SaveToFile(aFilename);
   // Dazu Legen der
   ini := TIniFile.Create(aFilename);
@@ -1292,6 +2094,8 @@ Begin
   End;
   ini.UpdateFile;
   ini.free;
+  UpdateCaption;
+  StatusBar1.Panels[0].Text := 'Saved: ' + aFilename;
 End;
 
 End.

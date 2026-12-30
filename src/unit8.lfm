@@ -148,6 +148,7 @@ object Form8: TForm8
   object SaveDialog1: TSaveDialog
     DefaultExt = '.csv'
     Filter = 'CSV-File|*.csv|All|*.*'
+    Options = [ofOverwritePrompt, ofEnableSizing, ofViewDetail]
     Left = 32
     Top = 136
   end

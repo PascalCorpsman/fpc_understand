@@ -152,6 +152,7 @@ Type
     Function LoadFromFile(aFilename: String): boolean;
     Procedure SaveToFile(aFilename: String);
     Procedure Change(); // Setzen des Changed Flags
+    Procedure NotChanged(); // Löschen des Changed Flags
   End;
 
   (*
@@ -1361,6 +1362,11 @@ End;
 Procedure TProject.Change;
 Begin
   fChanged := true;
+End;
+
+Procedure TProject.NotChanged;
+Begin
+  fChanged := false;
 End;
 
 End.

@@ -73,6 +73,7 @@ Type
     fIndirect: Array Of Array Of Boolean; // [Knoten, Kante] = True, wenn die Kante nur eine "Abkürzung" ist, siehe HideIndirectEdges
     fIndirectHash: Cardinal;
     fLegend: Array Of TLegendEntry;
+    fStripeColors: Array Of TColor; // Von gut nach schlecht
 
     fMouseMode: TMouseMode;
     fDownPos: TPoint; // Bildschirmkoordinaten
@@ -100,6 +101,7 @@ Type
     Procedure DrawNode(Const aCanvas: TCanvas; Index: Integer; aZoom: Double; Const aOffset: TPoint; aFaded: Boolean);
     Procedure DrawGraph(Const aCanvas: TCanvas; aZoom: Double; Const aOffset: TPoint; Const ClipRect: TRect);
     Procedure DrawLegend;
+    Function LegendHeight: Integer;
 
     Function GraphBounds(OnlyVisible: Boolean): TRect; // In Welt Koordinaten, Leer wenn es keine Knoten gibt
     Procedure SetNodeCenter(Index, X, Y: Integer);
@@ -114,6 +116,8 @@ Type
     Procedure MouseUp(Button: TMouseButton; Shift: TShiftState; X, Y: Integer); override;
   public
     Grid: Boolean; // True, dann werden die Knoten am Raster ausgerichtet
+    EmptyText: String; // Wird angezeigt, wenn es keine Knoten gibt
+    LegendStripes: String; // Beschriftung der Legende für die Farbstreifen
     LegendUses, LegendUsedBy: String; // Beschriftung der Legende für die Kanten der Selektierten Knoten
 
     OnNodesMoved: TNotifyEvent; // Der User hat Knoten verschoben
@@ -132,6 +136,7 @@ Type
     Destructor Destroy; override;
 
     Procedure AddLegend(aColor: TColor; aText: String);
+    Procedure SetLegendStripeColors(Const aColors: Array Of TColor);
 
     // Ausschnitt
     Procedure ZoomAt(Factor: Double; X, Y: Integer); // X, Y = Bildschirmkoordinaten des Punktes der stehen bleiben soll
@@ -240,6 +245,14 @@ Begin
   setlength(fLegend, length(fLegend) + 1);
   fLegend[high(fLegend)].Color := aColor;
   fLegend[high(fLegend)].Text := aText;
+End;
+
+Procedure TGraphView.SetLegendStripeColors(Const aColors: Array Of TColor);
+Var
+  i: Integer;
+Begin
+  setlength(fStripeColors, length(aColors));
+  For i := 0 To high(aColors) Do fStripeColors[i] := aColors[i];
 End;
 
 Procedure TGraphView.SetHideIndirectEdges(AValue: Boolean);
@@ -634,9 +647,16 @@ Begin
   aCanvas.Pen.Style := psSolid;
 End;
 
+Function TGraphView.LegendHeight: Integer;
+Begin
+  result := 0;
+  If length(fLegend) = 0 Then exit;
+  result := (max(2, length(fLegend)) + ord(length(fStripeColors) > 0)) * (fNodeHeight - 2 * NodeBorderY + 2) + 6;
+End;
+
 Procedure TGraphView.DrawLegend;
 Var
-  x, y, h: Integer;
+  x, y, h, w: Integer;
 
   Procedure Line(aColor: TColor; Const aText: String);
   Begin
@@ -650,16 +670,27 @@ Var
 
 Var
   i, cnt: Integer;
+  HasSelection: Boolean;
 Begin
   If (Graph.NodeCount = 0) Or (length(fLegend) = 0) Then exit;
   Canvas.Font.Assign(Font);
   Canvas.Font.Color := clGray;
   h := Canvas.TextHeight('Ag') + 2;
+  HasSelection := SelectedCount > 0;
   cnt := length(fLegend);
-  If SelectedCount > 0 Then cnt := 2;
+  If HasSelection Then cnt := 2;
+  w := max(Canvas.TextWidth(LegendUses), Canvas.TextWidth(LegendUsedBy)) + 32;
+  If length(fStripeColors) > 0 Then Begin
+    inc(cnt);
+    w := max(w, 32 + Canvas.TextWidth(LegendStripes));
+  End;
   x := 8;
   y := Height - cnt * h - 6;
-  If SelectedCount > 0 Then Begin
+  // Der Graph darf die Legende nicht unlesbar machen
+  Canvas.Brush.Style := bsSolid;
+  Canvas.Brush.Color := clWhite;
+  Canvas.FillRect(rect(0, y - 2, x + w + 4, Height));
+  If HasSelection Then Begin
     Line(ColorUses, LegendUses);
     Line(ColorUsedBy, LegendUsedBy);
   End
@@ -668,9 +699,20 @@ Begin
       Line(BlendColors(fLegend[i].Color, clWhite, 50), fLegend[i].Text);
     End;
   End;
+  If length(fStripeColors) > 0 Then Begin
+    For i := 0 To high(fStripeColors) Do Begin
+      Canvas.Brush.Style := bsSolid;
+      Canvas.Brush.Color := fStripeColors[i];
+      Canvas.FillRect(rect(x + i * 6, y + 3, x + i * 6 + StripeWidth, y + h - 4));
+    End;
+    Canvas.Brush.Style := bsClear;
+    Canvas.TextOut(x + 32, y, LegendStripes);
+  End;
 End;
 
 Procedure TGraphView.Paint;
+Var
+  Style: TTextStyle;
 Begin
   If csDesigning In ComponentState Then Begin
     Inherited Paint;
@@ -678,6 +720,17 @@ Begin
   End;
   DrawGraph(Canvas, fZoom, Offset, ClientRect);
   DrawLegend;
+  If (Graph.NodeCount = 0) And (EmptyText <> '') Then Begin
+    Style := Canvas.TextStyle;
+    Style.Alignment := taCenter;
+    Style.Layout := tlCenter;
+    Style.SingleLine := false;
+    Style.Wordbreak := true;
+    Canvas.Font.Assign(Font);
+    Canvas.Font.Color := clGray;
+    Canvas.Brush.Style := bsClear;
+    Canvas.TextRect(ClientRect, 0, 0, EmptyText, Style);
+  End;
   If fMouseMode = mmRectangle Then Begin
     Canvas.Brush.Style := bsClear;
     Canvas.Pen.Color := ColorUses;
@@ -781,20 +834,22 @@ Var
   b: TRect;
   z: Double;
   p: TPoint;
+  h: integer;
 Begin
   UpdateRects;
   b := GraphBounds(true);
   fAutoFit := true;
   fAutoFitMinZoom := aMinZoom;
   z := 1;
-  If (b.Right > b.Left) And (Width > 2 * GraphBorder) And (Height > 2 * GraphBorder) Then Begin
+  h := Height - LegendHeight;
+  If (b.Right > b.Left) And (Width > 2 * GraphBorder) And (h > 2 * GraphBorder) Then Begin
     z := min(z, (Width - 2 * GraphBorder) / (b.Right - b.Left));
-    z := min(z, (Height - 2 * GraphBorder) / (b.Bottom - b.Top));
+    z := min(z, (h - 2 * GraphBorder) / (b.Bottom - b.Top));
   End;
   fZoom := EnsureRange(z, aMinZoom, MaxZoom);
   // Mittig, oder wenn es nicht rein passt an der linken oberen Ecke
   p.x := round((b.Left + b.Right) / 2 * fZoom) - Width Div 2;
-  p.y := round((b.Top + b.Bottom) / 2 * fZoom) - Height Div 2;
+  p.y := round((b.Top + b.Bottom) / 2 * fZoom) - h Div 2;
   p.y := min(p.y, round(b.Top * fZoom) - GraphBorder);
   If (b.Right - b.Left) * fZoom < Width Then Begin
     p.x := min(p.x, round(b.Left * fZoom) - GraphBorder);
