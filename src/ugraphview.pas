@@ -1028,6 +1028,12 @@ Var
   s: String;
 Begin
   Inherited MouseMove(Shift, X, Y);
+  // Das Menü nach einem Doppelklick bekommt das MouseUp, ohne gedrückte Taste gibt es aber nichts zu verschieben
+  If (fMouseMode <> mmNone) And (Not (ssLeft In Shift)) And (Not (ssMiddle In Shift)) Then Begin
+    If fMouseMode = mmPan Then Cursor := crDefault;
+    fMouseMode := mmNone;
+    Invalidate;
+  End;
   // Erst ab ein paar Pixeln verschieben, sonst verrutschen die Knoten beim anklicken
   If (fMouseMode = mmClick) And ((abs(x - fDownPos.x) > 3) Or (abs(y - fDownPos.y) > 3)) Then Begin
     If fClickedNode <> -1 Then Begin
