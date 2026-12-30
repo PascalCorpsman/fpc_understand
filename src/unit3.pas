@@ -78,7 +78,7 @@ Implementation
 {$R *.lfm}
 
 Uses
-  math
+  math, strutils
   , unit13; // Code Window
 
 Type
@@ -265,7 +265,8 @@ Begin
     // Das Parent von Ele ist nicht im Baum
     If Not InsertRootEle(Ele) Then Begin
       new(it);
-      it^.RootElement.parent := 'TObject';
+      it^.RootElement.parent := ifthen(ele^.RootElement.IsInterface, 'IUnknown', 'TObject');
+      it^.RootElement.IsInterface := ele^.RootElement.IsInterface;
       it^.RootElement.Name := ele^.RootElement.parent;
       it^.RootElement.FileName := '';
       it^.RootElement.Line := '';
@@ -366,6 +367,15 @@ Function TForm3.LoadClasses(aList: TProjectFilesInfo; Project: TProject
 Var
   ClassCount: integer;
   InterfaceCount: integer;
+  KnownClasses, KnownInterfaces: TStringList;
+
+  Function IsInterfaceName(Const aName: String): Boolean;
+  Begin
+    If KnownInterfaces.IndexOf(aName) <> -1 Then exit(true);
+    If KnownClasses.IndexOf(aName) <> -1 Then exit(false);
+    // Nicht im Projekt definiert, dann bleibt nur die Namenskonvention: IStream, aber nicht TImage oder Indicator
+    result := (length(aName) > 1) And (aName[1] = 'I') And (aName[2] In ['A'..'Z']);
+  End;
 
   Function Traverse(Root: PRoot; aRoot: PVirtualNode): PVirtualNode;
   Var
@@ -399,7 +409,7 @@ Var
 
 Var
   CS: TClassSorter;
-  i, j, k, l, m: Integer;
+  i, j, k: Integer;
   aRoot, aroot2: PVirtualNode;
   it: TItem;
   interfaces: String;
@@ -410,16 +420,21 @@ Begin
   If high(aList) = -1 Then exit;
   fList := aList;
 
-  WithInterfaces := false;
+  KnownClasses := TStringList.Create;
+  KnownClasses.Sorted := true;
+  KnownInterfaces := TStringList.Create;
+  KnownInterfaces.Sorted := true;
   For i := 0 To high(aList) Do Begin
     For j := 0 To high(aList[i].FileInfo.aClasses) Do Begin
       If aList[i].FileInfo.aClasses[j].isInterface Then Begin
-        WithInterfaces := true;
-        break;
+        KnownInterfaces.Add(aList[i].FileInfo.aClasses[j].Name);
+      End
+      Else Begin
+        KnownClasses.Add(aList[i].FileInfo.aClasses[j].Name);
       End;
     End;
-    If WithInterfaces Then break;
   End;
+  WithInterfaces := KnownInterfaces.Count <> 0;
   cs := TClassSorter.Create(WithInterfaces);
   For i := 0 To high(aList) Do Begin
     For j := 0 To high(aList[i].FileInfo.aClasses) Do Begin
@@ -438,19 +453,14 @@ Begin
         interfaces := '';
         // Wir suchen aus der Parent Liste die Echte Klasse heraus und machen die Interfaces zu einer Kommaliste
         // Hat die Klasse nur Interfaces als Parent, dann bleibt TObject das Parent ;)
+        // Der Vorfahre kann auch eine Klasse sein, die nicht Teil des Projektes ist (z.B. TForm)
         For k := 0 To high(aList[I].FileInfo.aClasses[j].Parents) Do Begin
-          For m := 0 To high(aList) Do Begin
-            For l := 0 To high(aList[m].FileInfo.aClasses) Do Begin
-              If (aList[m].FileInfo.aClasses[l].Name = aList[i].FileInfo.aClasses[j].Parents[k]) Then Begin
-                If aList[m].FileInfo.aClasses[l].isInterface Then Begin
-                  If interfaces <> '' Then interfaces := interfaces + ', ';
-                  interfaces := interfaces + aList[m].FileInfo.aClasses[l].Name;
-                End
-                Else Begin
-                  it.parent := aList[i].FileInfo.aClasses[j].Parents[k];
-                End;
-              End;
-            End;
+          If (k = 0) And (it.IsInterface Or (Not IsInterfaceName(aList[i].FileInfo.aClasses[j].Parents[k]))) Then Begin
+            it.parent := aList[i].FileInfo.aClasses[j].Parents[k];
+          End
+          Else Begin
+            If interfaces <> '' Then interfaces := interfaces + ', ';
+            interfaces := interfaces + aList[i].FileInfo.aClasses[j].Parents[k];
           End;
         End;
         If interfaces <> '' Then Begin
@@ -460,6 +470,8 @@ Begin
       cs.AddItem(it);
     End;
   End;
+  KnownClasses.free;
+  KnownInterfaces.free;
   cs.Finish(); // Sortiert die Klassen Korrekt und fügt ggf Dummy abhängigkeiten ein so dass ein Zusammenhängender Baum entsteht.
   (*
    * Die Einträge dürfen leider nicht sortiert werden

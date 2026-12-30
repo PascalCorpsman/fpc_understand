@@ -119,6 +119,7 @@ Type
     Procedure OnHandleToken(Sender: TObject; Const Token: TToken);
     Procedure AddClassToClassList(Const aToken: TToken);
     Procedure AddInterfaceToClassList(Const aToken: TToken);
+    Procedure AddParent(Const Token: TToken); // Fügt der Klasse aClassindex einen Vorfahren / ein Interface hinzu
 
     Procedure InitLookback();
     Procedure PushLookback(Value: TToken);
@@ -293,6 +294,7 @@ Begin
         If (Token.Value = '(') Then Begin // ggf. überlesen von "Parent"
           PrevState := State;
           State := sInClassParents;
+          NameDepth := 0;
         End;
         If (token.Value = ';') Then State := sIdle; // War nur ne Classen Forwärts Deklaration
         If (s = 'of') Or (s = 'end') Then State := sIdle; // War nur ne Klassen Forwärts Deklaration, oder eine leere Klasse
@@ -308,6 +310,7 @@ Begin
         If (Token.Value = '(') Then Begin // ggf. überlesen von "Parent"
           PrevState := State;
           State := sInInterfaceParents;
+          NameDepth := 0;
         End;
         If (Token.Value = '[') Then Begin // ggf. überlesen von "Parent"
           PrevState := State;
@@ -326,19 +329,13 @@ Begin
         If (Token.Kind = tkOperator) And (Token.Value = ')') Then Begin
           State := PrevState;
         End;
-        If (token.Kind <> tkOperator) Then Begin // Es kommen nur "," und ")" for.
-          setlength(fFileInfo.aClasses[aClassindex].Parents, high(fFileInfo.aClasses[aClassindex].Parents) + 2);
-          fFileInfo.aClasses[aClassindex].Parents[high(fFileInfo.aClasses[aClassindex].Parents)] := Token.Value;
-        End;
+        AddParent(Token);
       End;
     sInInterfaceParents: Begin
         If (Token.Kind = tkOperator) And (Token.Value = ')') Then Begin
           State := sInInterfaceStart;
         End;
-        If (token.Kind <> tkOperator) Then Begin // Es kommen nur "," und ")" for.
-          setlength(fFileInfo.aClasses[aClassindex].Parents, high(fFileInfo.aClasses[aClassindex].Parents) + 2);
-          fFileInfo.aClasses[aClassindex].Parents[high(fFileInfo.aClasses[aClassindex].Parents)] := Token.Value;
-        End;
+        AddParent(Token);
       End;
     sInInterfaceGUID: Begin
         If (Token.Kind = tkOperator) And (Token.Value = ']') Then Begin
@@ -362,6 +359,7 @@ Begin
           If (Token.Value = '(') And (lowercase(Last(0).Value) = 'class') Then Begin
             PrevState := State;
             State := sInClassParents;
+            NameDepth := 0;
           End
           Else Begin
             If (Token.Value = ';') Or (s = 'of') Then dec(Counter); // Nur eine Forwärts Deklaration, "class of" oder "class(Parent);" -> kein eigenes End
@@ -548,6 +546,17 @@ Begin
   fFileInfo.aClasses[high(fFileInfo.aClasses)].Parents := Nil;
   fFileInfo.aClasses[high(fFileInfo.aClasses)].isInterface := false;
   aClassindex := high(fFileInfo.aClasses);
+End;
+
+Procedure TFPCParser.AddParent(Const Token: TToken);
+Begin
+  If Token.Value = '<' Then inc(NameDepth); // class(TList<TFoo>), TFoo ist kein Parent
+  If Token.Value = '>' Then dec(NameDepth);
+  If (token.Kind = tkOperator) Or (token.Kind = tkKeyWord) Or (NameDepth > 0) Then exit; // Keyword = "specialize"
+  If (Last(0).Value <> '.') Or (Not assigned(fFileInfo.aClasses[aClassindex].Parents)) Then Begin // class(Forms.TForm), nur TForm ist das Parent
+    setlength(fFileInfo.aClasses[aClassindex].Parents, high(fFileInfo.aClasses[aClassindex].Parents) + 2);
+  End;
+  fFileInfo.aClasses[aClassindex].Parents[high(fFileInfo.aClasses[aClassindex].Parents)] := Token.Value;
 End;
 
 Procedure TFPCParser.AddInterfaceToClassList(Const aToken: TToken);
