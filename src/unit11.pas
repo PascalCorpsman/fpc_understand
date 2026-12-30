@@ -127,6 +127,7 @@ Type
     Procedure ChartToolset1DataPointHintTool2Hint(ATool: TDataPointHintTool;
       Const APoint: TPoint; Var AHint: String);
     Procedure FormCreate(Sender: TObject);
+    Procedure FormKeyDown(Sender: TObject; Var Key: Word; Shift: TShiftState);
     Procedure OnLineBreakChart1Resize(Sender: TObject);
     Procedure OnLineBreakChart1MouseMove(Sender: TObject; Shift: TShiftState; X, Y: Integer);
     Procedure OnLineBreakChart1ShowHint(Sender: TObject; HintInfo: PHintInfo);
@@ -141,13 +142,8 @@ Type
     Procedure OnMostComplexFiles1DeleteElementsUserData(Sender: TObject; aUserData: Pointer);
     Procedure OnMostComplexFiles1MouseMove(Sender: TObject; Shift: TShiftState; X, Y: Integer);
     Procedure OnMostComplexFiles1AfterPaint(Sender: TObject);
+    Procedure ToggleBoxChange(Sender: TObject);
 
-    Procedure ToggleBox1Click(Sender: TObject);
-    Procedure ToggleBox2Click(Sender: TObject);
-    Procedure ToggleBox3Click(Sender: TObject);
-    Procedure ToggleBox4Change(Sender: TObject);
-    Procedure ToggleBox5Change(Sender: TObject);
-    Procedure ToggleBox6Change(Sender: TObject);
     Procedure OnDirectoryChart1DblClick(Sender: TObject);
     Procedure OnMostComplexFunctions1DblClick(Sender: TObject);
     Procedure OnMostComplexFiles1DblClick(Sender: TObject);
@@ -165,6 +161,7 @@ Type
     fLargestFilesInfo: Array Of TLargestFilesInfo;
     fLargestFilesIndex: Integer;
 
+    Procedure ShowAllCharts;
     Procedure InsertFileInfo(RootNode: PSunBurstChartElement; PathToFile: String; Const aInfo: TProjectFileInfo);
 
     Procedure InitLineBreakdown(aList: TProjectFilesInfo; Const aProject: TProject);
@@ -185,7 +182,7 @@ Implementation
 
 {$R *.lfm}
 
-Uses math
+Uses math, LCLType
   , Unit13 // Code Window
   ;
 
@@ -259,6 +256,55 @@ Begin
   MostComplexFiles1.OnAfterPaint := @OnMostComplexFiles1AfterPaint;
   MostComplexFiles1.OnDblClick := @OnMostComplexFiles1DblClick;
   fmcfiCursorElement := Nil;
+
+  // Sonst ragen die beiden unter Linux unten aus der GroupBox raus
+  Chart1.Height := GroupBox4.ClientHeight - Chart1.Top - 8;
+  Chart2.Height := GroupBox6.ClientHeight - Chart2.Top - 8;
+End;
+
+Procedure TForm11.FormKeyDown(Sender: TObject; Var Key: Word;
+  Shift: TShiftState);
+Begin
+  If (Key = VK_ESCAPE) And (Shift = []) Then Begin
+    // Erst wieder alle Diagramme zeigen, dann das Fenster schließen
+    If GroupBox1.Visible And GroupBox2.Visible Then Begin
+      Close;
+    End
+    Else Begin
+      ShowAllCharts;
+    End;
+    Key := 0;
+  End;
+End;
+
+Procedure TForm11.ShowAllCharts;
+Var
+  i: Integer;
+Begin
+  For i := 0 To ComponentCount - 1 Do Begin
+    If Components[i] Is TToggleBox Then (Components[i] As TToggleBox).Checked := false;
+    If Components[i] Is TGroupBox Then (Components[i] As TGroupBox).Visible := true;
+  End;
+End;
+
+Procedure TForm11.ToggleBoxChange(Sender: TObject);
+Var
+  Box: TToggleBox;
+  i: Integer;
+Begin
+  // Zeigt nur noch das Diagramm zu dem Knopf an, oder wieder alle
+  Box := Sender As TToggleBox;
+  If Box.Checked Then Begin
+    Box.Caption := 'Show all';
+  End
+  Else Begin
+    Box.Caption := 'Enlarge';
+  End;
+  For i := 0 To ComponentCount - 1 Do Begin
+    If (Components[i] Is TGroupBox) And (Components[i] <> Box.Parent) Then Begin
+      (Components[i] As TGroupBox).Visible := Not Box.Checked;
+    End;
+  End;
 End;
 
 Procedure TForm11.ChartToolset1DataPointHintTool1Hint(
@@ -308,18 +354,7 @@ Begin
   InitLargestFunctions(alist, aProject);
   InitMostComplexFiles(alist, aProject);
   InitLargestFiles(alist, aProject);
-  ToggleBox1.Checked := false;
-  ToggleBox2.Checked := false;
-  ToggleBox3.Checked := false;
-  ToggleBox4.Checked := false;
-  ToggleBox5.Checked := false;
-  ToggleBox6.Checked := false;
-  GroupBox1.Visible := true;
-  GroupBox2.Visible := true;
-  GroupBox3.Visible := true;
-  GroupBox4.Visible := true;
-  GroupBox5.Visible := true;
-  GroupBox6.Visible := true;
+  ShowAllCharts;
 End;
 
 Procedure TForm11.OnLineBreakChart1Resize(Sender: TObject);
@@ -348,7 +383,7 @@ Begin
   Else Begin
     HintInfo^.HintStr := pchar(
       'As a line can contain a comment and code, the sum of:' + LineEnding +
-      '"Code", "Comment" and "Blank" can be grater then the' + LineEnding +
+      '"Code", "Comment" and "Blank" can be greater than the' + LineEnding +
       'Total value as it actually counts the lines in the files.'
       );
   End;
@@ -506,60 +541,6 @@ Begin
       MostComplexFiles1.Canvas.TextOut(min(fmcfiMousePos.x, MostComplexFiles1.Width - tw), fmcfiMousePos.y, s);
     End;
   End;
-End;
-
-Procedure TForm11.ToggleBox1Click(Sender: TObject);
-Begin
-  GroupBox2.Visible := Not ToggleBox1.Checked;
-  GroupBox3.Visible := Not ToggleBox1.Checked;
-  GroupBox4.Visible := Not ToggleBox1.Checked;
-  GroupBox5.Visible := Not ToggleBox1.Checked;
-  GroupBox6.Visible := Not ToggleBox1.Checked;
-End;
-
-Procedure TForm11.ToggleBox2Click(Sender: TObject);
-Begin
-  GroupBox1.Visible := Not ToggleBox2.Checked;
-  GroupBox3.Visible := Not ToggleBox2.Checked;
-  GroupBox4.Visible := Not ToggleBox2.Checked;
-  GroupBox5.Visible := Not ToggleBox2.Checked;
-  GroupBox6.Visible := Not ToggleBox2.Checked;
-End;
-
-Procedure TForm11.ToggleBox3Click(Sender: TObject);
-Begin
-  GroupBox1.Visible := Not ToggleBox3.Checked;
-  GroupBox2.Visible := Not ToggleBox3.Checked;
-  GroupBox4.Visible := Not ToggleBox3.Checked;
-  GroupBox5.Visible := Not ToggleBox3.Checked;
-  GroupBox6.Visible := Not ToggleBox3.Checked;
-End;
-
-Procedure TForm11.ToggleBox4Change(Sender: TObject);
-Begin
-  GroupBox1.Visible := Not ToggleBox4.Checked;
-  GroupBox2.Visible := Not ToggleBox4.Checked;
-  GroupBox3.Visible := Not ToggleBox4.Checked;
-  GroupBox5.Visible := Not ToggleBox4.Checked;
-  GroupBox6.Visible := Not ToggleBox4.Checked;
-End;
-
-Procedure TForm11.ToggleBox5Change(Sender: TObject);
-Begin
-  GroupBox1.Visible := Not ToggleBox5.Checked;
-  GroupBox2.Visible := Not ToggleBox5.Checked;
-  GroupBox3.Visible := Not ToggleBox5.Checked;
-  GroupBox4.Visible := Not ToggleBox5.Checked;
-  GroupBox6.Visible := Not ToggleBox5.Checked;
-End;
-
-Procedure TForm11.ToggleBox6Change(Sender: TObject);
-Begin
-  GroupBox1.Visible := Not ToggleBox6.Checked;
-  GroupBox2.Visible := Not ToggleBox6.Checked;
-  GroupBox3.Visible := Not ToggleBox6.Checked;
-  GroupBox4.Visible := Not ToggleBox6.Checked;
-  GroupBox5.Visible := Not ToggleBox6.Checked
 End;
 
 Procedure TForm11.OnDirectoryChart1DblClick(Sender: TObject);
@@ -821,7 +802,8 @@ Begin
     MostComplexFunctions1.AddCircle(c);
   End;
   MostComplexFunctions1.Invalidate;
-  label20.caption := format('%d out of %d', [cnt_taken, cnt]);
+  label11.caption := format('McCabe complexity > %d', [aProject.ChartStatisticSettings.BoarderForMostComplexFunction]);
+  label20.caption := format('%d of %d methods', [cnt_taken, cnt]);
 End;
 
 Procedure TForm11.InitMostComplexFiles(aList: TProjectFilesInfo;
@@ -866,7 +848,8 @@ Begin
     MostComplexFiles1.AddCircle(c);
   End;
   MostComplexFiles1.Invalidate;
-  label22.caption := format('%d out of %d', [cnt_taken, length(aList)]);
+  label18.caption := format('Average McCabe complexity > %d', [aProject.ChartStatisticSettings.BoarderForAverageMostComplexFiles]);
+  label22.caption := format('%d of %d files', [cnt_taken, length(aList)]);
 End;
 
 Procedure TForm11.InitLargestFunctions(aList: TProjectFilesInfo;
@@ -902,8 +885,11 @@ Begin
       End;
     End;
   End;
+  Chart1.Title.Text.Text := 'none';
+  Chart1.Title.Visible := c = 0;
   Chart1.Invalidate;
-  label21.caption := format('%d out of %d', [cnt_taken, cnt]);
+  label15.caption := format('More than %d lines', [aProject.ChartStatisticSettings.BoarderForLargestFunction]);
+  label21.caption := format('%d of %d methods', [cnt_taken, cnt]);
 End;
 
 Procedure TForm11.InitLargestFiles(aList: TProjectFilesInfo;
@@ -928,8 +914,11 @@ Begin
       fLargestFilesInfo[c - 1].Filename := aList[i].Filename;
     End;
   End;
+  Chart2.Title.Text.Text := 'none';
+  Chart2.Title.Visible := c = 0;
   Chart2.Invalidate;
-  label23.caption := format('%d out of %d', [cnt_taken, length(aList)]);
+  label17.caption := format('More than %d lines of code', [aProject.ChartStatisticSettings.BoarderForLargestFiles]);
+  label23.caption := format('%d of %d files', [cnt_taken, length(aList)]);
 End;
 
 End.

@@ -10,9 +10,11 @@ object Form11: TForm11
   ChildSizing.ControlsPerLine = 3
   ClientHeight = 710
   ClientWidth = 1129
+  KeyPreview = True
   Position = poScreenCenter
   LCLVersion = '4.99.0.0'
   OnCreate = FormCreate
+  OnKeyDown = FormKeyDown
   object GroupBox1: TGroupBox
     Left = 0
     Height = 379
@@ -27,9 +29,10 @@ object Form11: TForm11
       Top = 0
       Width = 314
       Align = alTop
-      Alignment = taCenter
+      BorderSpacing.Left = 8
+      BorderSpacing.Top = 2
       Caption = 'Line breakdown'
-      Font.Height = -21
+      Font.Height = -19
       ParentFont = False
     end
     object Shape1: TShape
@@ -96,13 +99,17 @@ object Form11: TForm11
       Caption = 'Label8'
     end
     object ToggleBox1: TToggleBox
-      Left = 8
-      Height = 35
-      Top = -8
-      Width = 35
-      Caption = '<->'
+      Left = 238
+      Height = 25
+      Hint = 'Show only this chart / show all charts (Esc)'
+      Top = 2
+      Width = 72
+      Anchors = [akTop, akRight]
+      Caption = 'Enlarge'
+      ParentShowHint = False
+      ShowHint = True
       TabOrder = 0
-      OnClick = ToggleBox1Click
+      OnChange = ToggleBoxChange
     end
   end
   object GroupBox2: TGroupBox
@@ -119,9 +126,10 @@ object Form11: TForm11
       Top = 0
       Width = 405
       Align = alTop
-      Alignment = taCenter
+      BorderSpacing.Left = 8
+      BorderSpacing.Top = 2
       Caption = 'Directory structure'
-      Font.Height = -21
+      Font.Height = -19
       ParentFont = False
     end
     object Label9: TLabel
@@ -132,13 +140,17 @@ object Form11: TForm11
       Caption = 'Segment size by lines of code'
     end
     object ToggleBox2: TToggleBox
-      Left = 8
-      Height = 35
-      Top = -8
-      Width = 35
-      Caption = '<->'
+      Left = 329
+      Height = 25
+      Hint = 'Show only this chart / show all charts (Esc)'
+      Top = 2
+      Width = 72
+      Anchors = [akTop, akRight]
+      Caption = 'Enlarge'
+      ParentShowHint = False
+      ShowHint = True
       TabOrder = 0
-      OnClick = ToggleBox2Click
+      OnChange = ToggleBoxChange
     end
     object Label19: TLabel
       Left = 341
@@ -164,19 +176,24 @@ object Form11: TForm11
       Top = 0
       Width = 404
       Align = alTop
-      Alignment = taCenter
-      Caption = ' Most complex functions'
-      Font.Height = -21
+      BorderSpacing.Left = 8
+      BorderSpacing.Top = 2
+      Caption = 'Most complex methods'
+      Font.Height = -19
       ParentFont = False
     end
     object ToggleBox3: TToggleBox
-      Left = 8
-      Height = 35
-      Top = -8
-      Width = 35
-      Caption = '<->'
+      Left = 328
+      Height = 25
+      Hint = 'Show only this chart / show all charts (Esc)'
+      Top = 2
+      Width = 72
+      Anchors = [akTop, akRight]
+      Caption = 'Enlarge'
+      ParentShowHint = False
+      ShowHint = True
       TabOrder = 0
-      OnClick = ToggleBox3Click
+      OnChange = ToggleBoxChange
     end
     object Label11: TLabel
       Left = 16
@@ -209,19 +226,24 @@ object Form11: TForm11
       Top = 0
       Width = 314
       Align = alTop
-      Alignment = taCenter
-      Caption = 'Largest functions'
-      Font.Height = -21
+      BorderSpacing.Left = 8
+      BorderSpacing.Top = 2
+      Caption = 'Largest methods'
+      Font.Height = -19
       ParentFont = False
     end
     object ToggleBox4: TToggleBox
-      Left = 8
-      Height = 35
-      Top = -8
-      Width = 35
-      Caption = '<->'
+      Left = 238
+      Height = 25
+      Hint = 'Show only this chart / show all charts (Esc)'
+      Top = 2
+      Width = 72
+      Anchors = [akTop, akRight]
+      Caption = 'Enlarge'
+      ParentShowHint = False
+      ShowHint = True
       TabOrder = 0
-      OnChange = ToggleBox4Change
+      OnChange = ToggleBoxChange
     end
     object Label15: TLabel
       Left = 16
@@ -286,19 +308,24 @@ object Form11: TForm11
       Top = 0
       Width = 405
       Align = alTop
-      Alignment = taCenter
+      BorderSpacing.Left = 8
+      BorderSpacing.Top = 2
       Caption = 'Most complex files'
-      Font.Height = -21
+      Font.Height = -19
       ParentFont = False
     end
     object ToggleBox5: TToggleBox
-      Left = 8
-      Height = 35
-      Top = -8
-      Width = 35
-      Caption = '<->'
+      Left = 329
+      Height = 25
+      Hint = 'Show only this chart / show all charts (Esc)'
+      Top = 2
+      Width = 72
+      Anchors = [akTop, akRight]
+      Caption = 'Enlarge'
+      ParentShowHint = False
+      ShowHint = True
       TabOrder = 0
-      OnChange = ToggleBox5Change
+      OnChange = ToggleBoxChange
     end
     object Label16: TLabel
       Left = 16
@@ -336,19 +363,24 @@ object Form11: TForm11
       Top = 0
       Width = 404
       Align = alTop
-      Alignment = taCenter
+      BorderSpacing.Left = 8
+      BorderSpacing.Top = 2
       Caption = 'Largest files'
-      Font.Height = -21
+      Font.Height = -19
       ParentFont = False
     end
     object ToggleBox6: TToggleBox
-      Left = 8
-      Height = 35
-      Top = -8
-      Width = 35
-      Caption = '<->'
+      Left = 328
+      Height = 25
+      Hint = 'Show only this chart / show all charts (Esc)'
+      Top = 2
+      Width = 72
+      Anchors = [akTop, akRight]
+      Caption = 'Enlarge'
+      ParentShowHint = False
+      ShowHint = True
       TabOrder = 0
-      OnChange = ToggleBox6Change
+      OnChange = ToggleBoxChange
     end
     object Label17: TLabel
       Left = 16
