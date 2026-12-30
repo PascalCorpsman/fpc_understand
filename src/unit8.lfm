@@ -4,11 +4,185 @@ object Form8: TForm8
   Top = 115
   Width = 836
   Caption = 'Form8'
+  ClientHeight = 668
+  ClientWidth = 836
+  KeyPreview = True
   Menu = MainMenu1
   OnCloseQuery = FormCloseQuery
   OnCreate = FormCreate
+  OnKeyDown = FormKeyDown
+  OnMouseWheelDown = FormMouseWheelDown
+  OnMouseWheelUp = FormMouseWheelUp
   Position = poScreenCenter
   LCLVersion = '2.3.0.0'
+  object Panel1: TPanel
+    Left = 0
+    Height = 41
+    Top = 0
+    Width = 836
+    Align = alTop
+    BevelOuter = bvNone
+    ClientHeight = 41
+    ClientWidth = 836
+    ParentShowHint = False
+    ShowHint = True
+    TabOrder = 0
+    object Label1: TLabel
+      AnchorSideTop.Control = Panel1
+      AnchorSideTop.Side = asrCenter
+      Left = 8
+      Height = 15
+      Top = 13
+      Width = 56
+      Caption = 'Calls of all'
+    end
+    object ComboBox1: TComboBox
+      AnchorSideLeft.Control = Label1
+      AnchorSideLeft.Side = asrBottom
+      AnchorSideTop.Control = Panel1
+      AnchorSideTop.Side = asrCenter
+      Left = 72
+      Height = 23
+      Hint = 'One node per unit, class or method'
+      Top = 9
+      Width = 120
+      BorderSpacing.Left = 8
+      ItemHeight = 15
+      Items.Strings = (
+        'Units'
+        'Classes'
+        'Methods'
+      )
+      OnChange = ComboBox1Change
+      Style = csDropDownList
+      TabOrder = 0
+    end
+    object Edit1: TEdit
+      AnchorSideLeft.Control = ComboBox1
+      AnchorSideLeft.Side = asrBottom
+      AnchorSideTop.Control = Panel1
+      AnchorSideTop.Side = asrCenter
+      Left = 208
+      Height = 23
+      Hint = 'Type a part of the name, Enter selects the next match (Ctrl+F)'
+      Top = 9
+      Width = 200
+      BorderSpacing.Left = 16
+      OnChange = Edit1Change
+      OnKeyDown = Edit1KeyDown
+      TabOrder = 1
+      TextHint = 'Search'
+    end
+    object Button1: TButton
+      AnchorSideLeft.Control = Edit1
+      AnchorSideLeft.Side = asrBottom
+      AnchorSideTop.Control = Panel1
+      AnchorSideTop.Side = asrCenter
+      Left = 424
+      Height = 25
+      Hint = 'Arrange all visible nodes, the callers are above the called ones'
+      Top = 8
+      Width = 90
+      BorderSpacing.Left = 16
+      Caption = 'Arrange'
+      OnClick = MenuItem29Click
+      TabOrder = 2
+    end
+    object Button2: TButton
+      AnchorSideLeft.Control = Button1
+      AnchorSideLeft.Side = asrBottom
+      AnchorSideTop.Control = Panel1
+      AnchorSideTop.Side = asrCenter
+      Left = 518
+      Height = 25
+      Hint = 'Fit graph to window (F8)'
+      Top = 8
+      Width = 60
+      BorderSpacing.Left = 4
+      Caption = 'Fit'
+      OnClick = MenuItem34Click
+      TabOrder = 3
+    end
+    object Button3: TButton
+      AnchorSideLeft.Control = Button2
+      AnchorSideLeft.Side = asrBottom
+      AnchorSideTop.Control = Panel1
+      AnchorSideTop.Side = asrCenter
+      Left = 582
+      Height = 25
+      Hint = 'Zoom in (Ctrl + mouse wheel)'
+      Top = 8
+      Width = 30
+      BorderSpacing.Left = 4
+      Caption = '+'
+      OnClick = MenuItem31Click
+      TabOrder = 4
+    end
+    object Button4: TButton
+      AnchorSideLeft.Control = Button3
+      AnchorSideLeft.Side = asrBottom
+      AnchorSideTop.Control = Panel1
+      AnchorSideTop.Side = asrCenter
+      Left = 616
+      Height = 25
+      Hint = 'Zoom out (Ctrl + mouse wheel)'
+      Top = 8
+      Width = 30
+      BorderSpacing.Left = 4
+      Caption = '-'
+      OnClick = MenuItem32Click
+      TabOrder = 5
+    end
+  end
+  object Panel2: TPanel
+    Left = 0
+    Height = 603
+    Top = 41
+    Width = 836
+    Align = alClient
+    BevelOuter = bvNone
+    ClientHeight = 603
+    ClientWidth = 836
+    TabOrder = 1
+    object ScrollBar1: TScrollBar
+      Left = 0
+      Height = 17
+      Top = 586
+      Width = 836
+      Align = alBottom
+      PageSize = 0
+      TabOrder = 0
+      TabStop = False
+    end
+    object ScrollBar2: TScrollBar
+      Left = 819
+      Height = 586
+      Top = 0
+      Width = 17
+      Align = alRight
+      Kind = sbVertical
+      PageSize = 0
+      TabOrder = 1
+      TabStop = False
+    end
+  end
+  object StatusBar1: TStatusBar
+    Left = 0
+    Height = 24
+    Top = 644
+    Width = 836
+    Panels = <    
+      item
+        Width = 300
+      end    
+      item
+        Width = 380
+      end    
+      item
+        Width = 100
+      end>
+    SimplePanel = False
+  end
   object MainMenu1: TMainMenu
     Left = 32
     Top = 16
@@ -21,6 +195,13 @@ object Form8: TForm8
       object MenuItem9: TMenuItem
         Caption = 'Export marks as CSV'
         OnClick = MenuItem9Click
+      end
+      object MenuItem28: TMenuItem
+        Caption = 'Export as image'
+        OnClick = MenuItem28Click
+      end
+      object Separator5: TMenuItem
+        Caption = '-'
       end
       object MenuItem5: TMenuItem
         Caption = 'Close'
@@ -68,19 +249,19 @@ object Form8: TForm8
           OnClick = MenuItem27Click
         end
         object MenuItem25: TMenuItem
-          Caption = 'Mark all childs'
+          Caption = 'Mark called nodes'
           OnClick = MenuItem25Click
         end
         object MenuItem26: TMenuItem
-          Caption = 'Mark all childs recursive'
+          Caption = 'Mark called nodes recursive'
           OnClick = MenuItem26Click
         end
         object MenuItem23: TMenuItem
-          Caption = 'Mark all parents'
+          Caption = 'Mark callers'
           OnClick = MenuItem23Click
         end
         object MenuItem24: TMenuItem
-          Caption = 'Mark all parents recursive'
+          Caption = 'Mark callers recursive'
           OnClick = MenuItem24Click
         end
       end
@@ -101,6 +282,48 @@ object Form8: TForm8
           Caption = 'Hide marked'
           OnClick = MenuItem17Click
         end
+        object MenuItem42: TMenuItem
+          Caption = 'Hide all but selected and connected'
+          OnClick = MenuItem41Click
+        end
+      end
+    end
+    object MenuItem30: TMenuItem
+      Caption = 'View'
+      object MenuItem31: TMenuItem
+        Caption = 'Zoom in'
+        ShortCut = 16491
+        OnClick = MenuItem31Click
+      end
+      object MenuItem32: TMenuItem
+        Caption = 'Zoom out'
+        ShortCut = 16493
+        OnClick = MenuItem32Click
+      end
+      object MenuItem33: TMenuItem
+        Caption = 'Zoom 100%'
+        ShortCut = 16432
+        OnClick = MenuItem33Click
+      end
+      object MenuItem34: TMenuItem
+        Caption = 'Fit graph to window'
+        ShortCut = 119
+        OnClick = MenuItem34Click
+      end
+      object Separator6: TMenuItem
+        Caption = '-'
+      end
+      object MenuItem29: TMenuItem
+        Caption = 'Arrange by dependency'
+        OnClick = MenuItem29Click
+      end
+      object MenuItem35: TMenuItem
+        Caption = 'Arrange as circle'
+        OnClick = MenuItem35Click
+      end
+      object MenuItem36: TMenuItem
+        Caption = 'Simplify (hide indirect calls)'
+        OnClick = MenuItem36Click
       end
     end
     object MenuItem18: TMenuItem
@@ -132,7 +355,8 @@ object Form8: TForm8
       end
       object MenuItem22: TMenuItem
         AutoCheck = True
-        Caption = 'Ignore self reverencing'
+        Caption = 'Ignore self referencing'
+        Checked = True
         OnClick = MenuItem22Click
       end
     end
@@ -140,10 +364,44 @@ object Form8: TForm8
   object PopupMenu1: TPopupMenu
     Left = 32
     Top = 72
+    OnPopup = PopupMenu1Popup
+    object MenuItem37: TMenuItem
+      Caption = 'Open code'
+      OnClick = MenuItem37Click
+    end
+    object MenuItem38: TMenuItem
+      Caption = 'Node details'
+      OnClick = MenuItem38Click
+    end
+    object Separator7: TMenuItem
+      Caption = '-'
+    end
+    object MenuItem39: TMenuItem
+      Caption = 'Hide selected'
+      OnClick = MenuItem16Click
+    end
+    object MenuItem41: TMenuItem
+      Caption = 'Hide all but selected and connected'
+      OnClick = MenuItem41Click
+    end
+    object MenuItem40: TMenuItem
+      Caption = 'Show all'
+      OnClick = MenuItem15Click
+    end
+    object Separator8: TMenuItem
+      Caption = '-'
+    end
     object MenuItem4: TMenuItem
       Caption = 'Center out of range nodes'
       OnClick = MenuItem4Click
     end
+  end
+  object SaveDialog2: TSaveDialog
+    DefaultExt = '.png'
+    Filter = 'Portable network graphic|*.png|All|*.*'
+    Options = [ofOverwritePrompt, ofEnableSizing, ofViewDetail]
+    Left = 32
+    Top = 200
   end
   object SaveDialog1: TSaveDialog
     DefaultExt = '.csv'

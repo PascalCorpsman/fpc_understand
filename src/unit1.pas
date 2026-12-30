@@ -91,6 +91,7 @@
 (*                           selected dependencies and a readable layout      *)
 (*                      ADD: Toolbar, unit list, statusbar, shortcuts, start  *)
 (*                           page with recent projects                        *)
+(*                      ADD: Callgraph with zoom, search and automatic layout *)
 (*                                                                            *)
 (* Known Bugs  : - if a project holds 2 units with the same name              *)
 (*                 the dependency graph will merge them to one                *)
@@ -807,7 +808,7 @@ End;
 Procedure TForm1.MenuItem44Click(Sender: TObject);
 Begin
   // Show Callgraph
-  form8.CreateCallerList(GetSelectedFileList(), fProject.FileName);
+  form8.CreateCallerList(GetSelectedFileList(), fProject);
   form8.ShowModal;
 End;
 

@@ -152,6 +152,7 @@ Type
     Function SelectedCount: Integer;
     Procedure SelectNode(Index: Integer; KeepSelection: Boolean = false); // -1 = Alles Abwählen
     Procedure SelectAll;
+    Procedure HideUnrelated; // Blendet alle Knoten aus, die weder angewählt noch direkt mit einem angewählten verbunden sind
 
     // Anordnen
     Procedure ArrangeByDependency; // Alle sichtbaren Knoten
@@ -938,6 +939,29 @@ Begin
   If assigned(OnSelectionChanged) Then OnSelectionChanged(self);
 End;
 
+Procedure TGraphView.HideUnrelated;
+Var
+  Related: Array Of Boolean;
+  i, j: Integer;
+  n: TNode;
+Begin
+  If SelectedCount = 0 Then exit;
+  Related := Nil;
+  setlength(Related, Graph.NodeCount);
+  For i := 0 To high(Related) Do Related[i] := Graph.Node[i].Selected;
+  For i := 0 To high(Related) Do Begin
+    n := Graph.Node[i];
+    For j := 0 To high(n.Edges) Do Begin
+      If n.Selected Then Related[n.Edges[j].EndIndex] := true;
+      If Graph.Node[n.Edges[j].EndIndex].Selected Then Related[i] := true;
+    End;
+  End;
+  For i := 0 To high(Related) Do Begin
+    If Not Related[i] Then Graph.HideNode(i);
+  End;
+  FitToWindow;
+End;
+
 Procedure TGraphView.SelectAll;
 Var
   i: Integer;
@@ -1137,7 +1161,12 @@ Begin
   LvlGraph.MarkBackEdges;
   LvlGraph.MinimizeEdgeLens(False);
   LvlGraph.LimitLevelHeights(max(6, ceil(sqrt(length(Nodes)) * 1.2)), 0);
-  LvlGraph.SplitLongEdges(lgesSeparate);
+  If length(Nodes) < 250 Then Begin
+    LvlGraph.SplitLongEdges(lgesSeparate);
+  End
+  Else Begin
+    LvlGraph.SplitLongEdges(lgesMergeHighest); // Viel weniger Hilfsknoten, sonst rechnet MinimizeCrossings zu lange
+  End;
   LvlGraph.MinimizeCrossings;
   // Ab hier mit den echten Breiten, die "Hilfsknoten" der langen Kanten halten dabei eine Gasse frei
   For i := 0 To LvlGraph.NodeCount - 1 Do Begin
