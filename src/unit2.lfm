@@ -1,17 +1,18 @@
 object Form2: TForm2
   Left = 323
-  Height = 711
+  Height = 640
   Top = 107
   Width = 815
   Caption = 'Form2'
-  ClientHeight = 711
+  ClientHeight = 640
   ClientWidth = 815
   Position = poScreenCenter
+  ShowHint = True
   LCLVersion = '3.99.0.0'
   OnCreate = FormCreate
   object PageControl1: TPageControl
     Left = 0
-    Height = 656
+    Height = 584
     Top = 0
     Width = 815
     ActivePage = TabSheet1
@@ -21,334 +22,497 @@ object Form2: TForm2
     TabPosition = tpLeft
     object TabSheet1: TTabSheet
       Caption = 'General'
-      ClientHeight = 648
+      ClientHeight = 582
       ClientWidth = 784
       object Label1: TLabel
         Left = 8
         Height = 15
         Top = 16
-        Width = 32
-        Caption = 'Name'
+        Width = 74
+        Caption = 'Project name:'
       end
       object Edit1: TEdit
-        Left = 56
+        Left = 160
         Height = 23
-        Top = 8
-        Width = 568
+        Top = 12
+        Width = 612
+        Anchors = [akTop, akLeft, akRight]
         TabOrder = 0
         Text = 'Edit1'
+      end
+      object Label16: TLabel
+        Left = 8
+        Height = 15
+        Top = 56
+        Width = 150
+        Caption = 'Cyclomatic complexity (CC)'
+        Font.Style = [fsBold]
+        ParentFont = False
+      end
+      object Label17: TLabel
+        Left = 8
+        Height = 88
+        Top = 80
+        Width = 764
+        Anchors = [akTop, akLeft, akRight]
+        AutoSize = False
+        Caption = 'The cyclomatic complexity by McCabe counts the possible ways through a method: 1 + one for each If, Case, loop, And, Or .. The higher the value, the more difficult it is to understand and to test the method.'#10'The limits and colors are used in all tables and charts.'
+        WordWrap = True
       end
       object Label7: TLabel
         Left = 8
         Height = 15
-        Top = 56
+        Top = 180
         Width = 96
-        Caption = 'Level CC good <='
+        Caption = 'Little risk up to:'
       end
       object Edit2: TEdit
-        Left = 144
+        Left = 200
         Height = 23
-        Top = 48
+        Hint = 'Default: 10'
+        Top = 176
         Width = 80
+        NumbersOnly = True
         TabOrder = 1
         Text = 'Edit2'
       end
       object Shape1: TShape
-        Left = 248
+        Cursor = crHandPoint
+        Left = 296
         Height = 25
-        Top = 46
+        Hint = 'Click to change the color'
+        Top = 175
         Width = 40
         OnChangeBounds = Shape1ChangeBounds
       end
       object Label8: TLabel
         Left = 8
         Height = 15
-        Top = 90
+        Top = 212
         Width = 119
-        Caption = 'Level CC moderate <='
+        Caption = 'Moderate risk up to:'
       end
       object Edit3: TEdit
-        Left = 144
+        Left = 200
         Height = 23
-        Top = 79
+        Hint = 'Default: 20'
+        Top = 208
         Width = 80
+        NumbersOnly = True
         TabOrder = 2
         Text = 'Edit3'
       end
       object Shape2: TShape
-        Left = 248
+        Cursor = crHandPoint
+        Left = 296
         Height = 25
-        Top = 80
+        Hint = 'Click to change the color'
+        Top = 207
         Width = 40
       end
       object Label9: TLabel
         Left = 8
         Height = 15
-        Top = 122
+        Top = 244
         Width = 114
-        Caption = 'Level CC complex <='
+        Caption = 'High risk up to:'
       end
       object Edit4: TEdit
-        Left = 144
+        Left = 200
         Height = 23
-        Top = 136
+        Hint = 'Default: 50'
+        Top = 240
         Width = 80
+        NumbersOnly = True
+        OnChange = Edit4Change
         TabOrder = 3
         Text = 'Edit4'
       end
       object Shape3: TShape
-        Left = 248
+        Cursor = crHandPoint
+        Left = 296
         Height = 25
-        Top = 112
+        Hint = 'Click to change the color'
+        Top = 239
         Width = 40
       end
       object Label10: TLabel
         Left = 8
         Height = 15
-        Top = 154
+        Top = 276
         Width = 106
-        Caption = 'Level CC Unstable >'
+        Caption = 'Very high risk, more than:'
       end
       object Shape4: TShape
-        Left = 248
+        Cursor = crHandPoint
+        Left = 296
         Height = 25
-        Top = 144
+        Hint = 'Click to change the color'
+        Top = 271
         Width = 40
         OnChangeBounds = Shape1ChangeBounds
+      end
+      object Label18: TLabel
+        Left = 204
+        Height = 15
+        Top = 276
+        Width = 12
+        Caption = '50'
+      end
+      object Button10: TButton
+        Left = 200
+        Height = 25
+        Top = 312
+        Width = 136
+        Caption = 'Default values'
+        TabOrder = 4
+        OnClick = Button10Click
       end
     end
     object TabSheet2: TTabSheet
       Caption = 'Files'
-      ClientHeight = 648
+      ClientHeight = 582
       ClientWidth = 784
       object Label2: TLabel
+        AnchorSideRight.Control = Button2
         Left = 160
         Height = 15
-        Top = 50
-        Width = 34
+        Top = 45
+        Width = 256
+        Anchors = [akTop, akLeft, akRight]
+        AutoSize = False
+        BorderSpacing.Right = 8
         Caption = 'Label2'
       end
       object Button2: TButton
-        Left = 538
+        AnchorSideRight.Control = Button6
+        Left = 424
         Height = 25
-        Top = 41
-        Width = 75
+        Hint = 'Use all files and search paths of a Lazarus project'
+        Top = 40
+        Width = 112
         Anchors = [akTop, akRight]
-        Caption = 'select'
-        TabOrder = 0
+        BorderSpacing.Right = 8
+        Caption = 'Select .lpi ..'
+        TabOrder = 1
         OnClick = Button2Click
       end
       object Label3: TLabel
         Left = 8
         Height = 15
-        Top = 72
-        Width = 33
-        Caption = 'Filelist'
+        Top = 76
+        Width = 90
+        Caption = 'Files to analyze:'
       end
       object Button3: TButton
-        Left = 698
+        AnchorSideRight.Control = TabSheet2
+        AnchorSideRight.Side = asrBottom
+        Left = 664
         Height = 25
-        Top = 88
-        Width = 75
+        Hint = 'Add source files that are not part of the .lpi file'
+        Top = 96
+        Width = 112
         Anchors = [akTop, akRight]
-        Caption = 'add files'
-        TabOrder = 1
+        BorderSpacing.Right = 8
+        Caption = 'Add files ..'
+        TabOrder = 5
         OnClick = Button3Click
       end
       object Button4: TButton
-        Left = 698
+        AnchorSideRight.Control = TabSheet2
+        AnchorSideRight.Side = asrBottom
+        Left = 664
         Height = 25
-        Top = 503
-        Width = 75
-        Anchors = [akRight, akBottom]
-        Caption = 'remove file'
-        TabOrder = 2
+        Hint = 'Remove the selected file, files of the .lpi file can only be disabled'
+        Top = 128
+        Width = 112
+        Anchors = [akTop, akRight]
+        BorderSpacing.Right = 8
+        Caption = 'Remove file'
+        TabOrder = 6
         OnClick = Button4Click
+      end
+      object Button11: TButton
+        AnchorSideRight.Control = TabSheet2
+        AnchorSideRight.Side = asrBottom
+        Left = 664
+        Height = 25
+        Hint = 'Analyze all files'
+        Top = 176
+        Width = 112
+        Anchors = [akTop, akRight]
+        BorderSpacing.Right = 8
+        Caption = 'Check all'
+        TabOrder = 7
+        OnClick = Button11Click
+      end
+      object Button12: TButton
+        AnchorSideRight.Control = TabSheet2
+        AnchorSideRight.Side = asrBottom
+        Left = 664
+        Height = 25
+        Hint = 'Uncheck all files, e.g. to analyze only a few of them'
+        Top = 208
+        Width = 112
+        Anchors = [akTop, akRight]
+        BorderSpacing.Right = 8
+        Caption = 'Uncheck all'
+        TabOrder = 8
+        OnClick = Button11Click
       end
       object Label4: TLabel
         Left = 8
         Height = 15
-        Top = 50
-        Width = 127
-        Caption = 'Take filelist from .lpi file:'
+        Top = 45
+        Width = 120
+        Caption = 'Lazarus project (.lpi):'
       end
       object Label5: TLabel
         Left = 8
         Height = 15
-        Top = 16
+        Top = 13
         Width = 99
         Caption = 'Project root folder:'
       end
       object Label6: TLabel
+        AnchorSideRight.Control = Button5
         Left = 160
         Height = 15
-        Top = 16
-        Width = 34
+        Top = 13
+        Width = 496
+        Anchors = [akTop, akLeft, akRight]
+        AutoSize = False
+        BorderSpacing.Right = 8
         Caption = 'Label6'
       end
       object Button5: TButton
-        Left = 698
+        AnchorSideRight.Control = TabSheet2
+        AnchorSideRight.Side = asrBottom
+        Left = 664
         Height = 25
-        Top = 6
-        Width = 75
+        Hint = 'All file names of the project are stored relative to this folder'
+        Top = 8
+        Width = 112
         Anchors = [akTop, akRight]
-        Caption = 'select'
-        TabOrder = 3
+        BorderSpacing.Right = 8
+        Caption = 'Select folder ..'
+        TabOrder = 0
         OnClick = Button5Click
       end
       object CheckListBox1: TCheckListBox
+        AnchorSideRight.Control = Button3
+        AnchorSideBottom.Control = Label15
         Left = 8
-        Height = 440
-        Top = 88
-        Width = 682
+        Height = 363
+        Top = 96
+        Width = 648
         Anchors = [akTop, akLeft, akRight, akBottom]
+        BorderSpacing.Right = 8
+        BorderSpacing.Bottom = 8
         ItemHeight = 0
         TabOrder = 4
         OnClickCheck = CheckListBox1ClickCheck
       end
       object Button6: TButton
-        Left = 617
+        AnchorSideRight.Control = Button7
+        Left = 544
         Height = 25
-        Top = 41
-        Width = 75
+        Hint = 'Do not use a .lpi file any longer, only the files added by hand are left'
+        Top = 40
+        Width = 112
         Anchors = [akTop, akRight]
-        Caption = 'clear'
-        TabOrder = 5
+        BorderSpacing.Right = 8
+        Caption = 'Clear .lpi'
+        TabOrder = 2
         OnClick = Button6Click
       end
       object Button7: TButton
-        Left = 698
+        AnchorSideRight.Control = TabSheet2
+        AnchorSideRight.Side = asrBottom
+        Left = 664
         Height = 25
-        Top = 41
-        Width = 75
+        Hint = 'Add or remove files of the Lazarus project'
+        Top = 40
+        Width = 112
         Anchors = [akTop, akRight]
-        Caption = 'edit .lpi'
-        TabOrder = 6
+        BorderSpacing.Right = 8
+        Caption = 'Edit .lpi ..'
+        TabOrder = 3
         OnClick = Button7Click
       end
       object Label15: TLabel
+        AnchorSideBottom.Control = ListBox1
         Left = 8
         Height = 15
-        Top = 536
-        Width = 64
+        Top = 467
+        Width = 190
         Anchors = [akLeft, akBottom]
-        Caption = 'Searchpaths'
+        BorderSpacing.Bottom = 4
+        Caption = 'Search paths for units and include files:'
       end
       object ListBox1: TListBox
+        AnchorSideRight.Control = Button8
+        AnchorSideBottom.Control = TabSheet2
+        AnchorSideBottom.Side = asrBottom
         Left = 8
         Height = 88
-        Top = 552
-        Width = 682
+        Top = 486
+        Width = 648
         Anchors = [akLeft, akRight, akBottom]
+        BorderSpacing.Right = 8
+        BorderSpacing.Bottom = 8
         ItemHeight = 0
-        TabOrder = 7
+        TabOrder = 9
       end
       object Button8: TButton
-        Left = 698
+        AnchorSideTop.Control = ListBox1
+        AnchorSideRight.Control = TabSheet2
+        AnchorSideRight.Side = asrBottom
+        Left = 664
         Height = 25
-        Top = 552
-        Width = 75
-        Anchors = [akRight, akBottom]
-        Caption = 'add path'
-        TabOrder = 8
+        Hint = 'Add a folder to the .lpi file or to this project'
+        Top = 486
+        Width = 112
+        Anchors = [akTop, akRight]
+        BorderSpacing.Right = 8
+        Caption = 'Add path ..'
+        TabOrder = 10
         OnClick = Button8Click
       end
       object Button9: TButton
-        Left = 698
+        AnchorSideRight.Control = TabSheet2
+        AnchorSideRight.Side = asrBottom
+        AnchorSideBottom.Control = ListBox1
+        AnchorSideBottom.Side = asrBottom
+        Left = 664
         Height = 25
-        Top = 615
-        Width = 75
+        Hint = 'Remove the selected search path'
+        Top = 549
+        Width = 112
         Anchors = [akRight, akBottom]
-        Caption = 'remove path'
-        TabOrder = 9
+        BorderSpacing.Right = 8
+        Caption = 'Remove path'
+        TabOrder = 11
         OnClick = Button9Click
       end
     end
     object TabSheet3: TTabSheet
       Caption = 'Chart statistics'
-      ClientHeight = 648
+      ClientHeight = 582
       ClientWidth = 784
+      object Label19: TLabel
+        Left = 8
+        Height = 15
+        Top = 16
+        Width = 390
+        Caption = 'The chart statistics show only methods and files above these limits:'
+      end
       object Label11: TLabel
         Left = 8
         Height = 15
-        Top = 50
+        Top = 84
         Width = 214
-        Caption = 'min line count for largest function chart:'
+        Caption = 'Largest methods, lines more than:'
       end
       object Edit5: TEdit
-        Left = 264
+        Left = 320
         Height = 23
-        Top = 40
-        Width = 152
-        TabOrder = 0
+        Hint = 'Default: 100'
+        Top = 80
+        Width = 80
+        NumbersOnly = True
+        TabOrder = 1
         Text = 'Edit5'
       end
       object Label12: TLabel
         Left = 8
         Height = 15
-        Top = 114
+        Top = 148
         Width = 190
-        Caption = 'min line count for largest files chart:'
+        Caption = 'Largest files, lines of code more than:'
       end
       object Edit6: TEdit
-        Left = 264
+        Left = 320
         Height = 23
-        Top = 104
-        Width = 152
-        TabOrder = 1
+        Hint = 'Default: 500'
+        Top = 144
+        Width = 80
+        NumbersOnly = True
+        TabOrder = 3
         Text = 'Edit6'
       end
       object Label13: TLabel
         Left = 8
         Height = 15
-        Top = 18
+        Top = 52
         Width = 193
-        Caption = 'min CC for most complex functions:'
+        Caption = 'Most complex methods, CC greater than:'
       end
       object Edit7: TEdit
-        Left = 264
+        Left = 320
         Height = 23
-        Top = 8
-        Width = 152
-        TabOrder = 2
+        Hint = 'Default: 10'
+        Top = 48
+        Width = 80
+        NumbersOnly = True
+        TabOrder = 0
         Text = 'Edit7'
       end
       object Label14: TLabel
         Left = 8
         Height = 15
-        Top = 82
+        Top = 116
         Width = 205
-        Caption = 'min average CC for most complex files'
+        Caption = 'Most complex files, average CC greater than:'
       end
       object Edit8: TEdit
-        Left = 264
+        Left = 320
         Height = 23
-        Top = 72
-        Width = 152
-        TabOrder = 3
+        Hint = 'Default: 1'
+        Top = 112
+        Width = 80
+        NumbersOnly = True
+        TabOrder = 2
         Text = 'Edit8'
       end
     end
   end
   object GroupBox1: TGroupBox
     Left = 0
-    Height = 55
-    Top = 656
+    Height = 56
+    Top = 584
     Width = 815
     Align = alBottom
-    ClientHeight = 35
+    ClientHeight = 54
     ClientWidth = 811
     TabOrder = 1
     object Button1: TButton
-      Left = 5
+      AnchorSideBottom.Control = GroupBox1
+      AnchorSideBottom.Side = asrBottom
+      Left = 691
       Height = 25
-      Top = 5
-      Width = 801
-      Align = alClient
-      BorderSpacing.Around = 5
+      Top = 21
+      Width = 112
+      Anchors = [akRight, akBottom]
+      BorderSpacing.Bottom = 8
       Caption = 'OK'
-      TabOrder = 0
+      Default = True
+      TabOrder = 1
       OnClick = Button1Click
+    end
+    object Button13: TButton
+      AnchorSideBottom.Control = GroupBox1
+      AnchorSideBottom.Side = asrBottom
+      Left = 571
+      Height = 25
+      Top = 21
+      Width = 112
+      Anchors = [akRight, akBottom]
+      BorderSpacing.Bottom = 8
+      Cancel = True
+      Caption = 'Cancel'
+      ModalResult = 2
+      TabOrder = 0
     end
   end
   object OpenDialog1: TOpenDialog

@@ -28,6 +28,10 @@ Type
 
   TForm2 = Class(TForm)
     Button1: TButton;
+    Button10: TButton;
+    Button11: TButton;
+    Button12: TButton;
+    Button13: TButton;
     Button2: TButton;
     Button3: TButton;
     Button4: TButton;
@@ -54,6 +58,10 @@ Type
     Label13: TLabel;
     Label14: TLabel;
     Label15: TLabel;
+    Label16: TLabel;
+    Label17: TLabel;
+    Label18: TLabel;
+    Label19: TLabel;
     Label2: TLabel;
     Label3: TLabel;
     Label4: TLabel;
@@ -74,6 +82,8 @@ Type
     TabSheet1: TTabSheet;
     TabSheet2: TTabSheet;
     TabSheet3: TTabSheet;
+    Procedure Button10Click(Sender: TObject);
+    Procedure Button11Click(Sender: TObject);
     Procedure Button1Click(Sender: TObject);
     Procedure Button2Click(Sender: TObject);
     Procedure Button3Click(Sender: TObject);
@@ -84,6 +94,7 @@ Type
     Procedure Button8Click(Sender: TObject);
     Procedure Button9Click(Sender: TObject);
     Procedure CheckListBox1ClickCheck(Sender: TObject);
+    Procedure Edit4Change(Sender: TObject);
     Procedure FormCreate(Sender: TObject);
     Procedure Shape1ChangeBounds(Sender: TObject);
     Procedure ShapeClick(Sender: TObject);
@@ -97,7 +108,6 @@ Type
   public
     Procedure LoadProjectToLCL(Const aProject: TProject);
     Procedure GetProjectFromLCL(Const aProject: TProject);
-    Function SelectLPIAndShow: Boolean;
   End;
 
 Var
@@ -121,7 +131,9 @@ Begin
 {$IFDEF Windows}
   PageControl1.TabPosition := tpTop;
 {$ENDIF}
-  Caption := 'Project Settings';
+  Caption := 'Project settings';
+  Constraints.MinHeight := 480;
+  Constraints.MinWidth := Width;
   Shape1.OnClick := @ShapeClick;
   Shape2.OnClick := @ShapeClick;
   Shape3.OnClick := @ShapeClick;
@@ -133,6 +145,7 @@ Var
   lpiFile: String;
 Begin
   // Select Root Folder
+  SelectDirectoryDialog1.InitialDir := Label6.Caption;
   If SelectDirectoryDialog1.Execute Then Begin
     lpiFile := ConcatRelativePath(Label6.Caption, Label2.Caption);
     label6.Caption := ExcludeTrailingPathDelimiter(SelectDirectoryDialog1.FileName);
@@ -161,6 +174,7 @@ Begin
     form7.LoadLPIFile(lpiFile);
     form7.ShowModal;
     UpdateFileList();
+    UpadeteSearchPathList();
   End
   Else Begin
     ShowMessage('Error, could not locate: ' + lpiFile);
@@ -237,6 +251,7 @@ End;
 Procedure TForm2.Button8Click(Sender: TObject);
 Begin
   // Add search path
+  SelectDirectoryDialog1.InitialDir := Label6.Caption;
   If SelectDirectoryDialog1.Execute Then Begin
     AddSearchPathToProject(SelectDirectoryDialog1.FileName);
   End;
@@ -253,7 +268,7 @@ Var
 Begin
   // Remove search path
   If ListBox1.ItemIndex = -1 Then Begin
-    showmessage('Nothing selected.');
+    showmessage('Please select the search path to remove first.');
     exit;
   End;
   p := ExcludeTrailingPathDelimiter(ListBox1.Items[ListBox1.ItemIndex]);
@@ -347,9 +362,38 @@ Begin
   End;
 End;
 
+Procedure TForm2.Button11Click(Sender: TObject);
+Var
+  i: Integer;
+Begin
+  // Check all / Uncheck all
+  For i := 0 To high(fList) Do Begin
+    fList[i].Enabled := (Sender = Button11) And FileExists(fList[i].FileName);
+    CheckListBox1.Checked[i] := fList[i].Enabled;
+  End;
+End;
+
+Procedure TForm2.Edit4Change(Sender: TObject);
+Begin
+  label18.Caption := Edit4.Text;
+End;
+
+Procedure TForm2.Button10Click(Sender: TObject);
+Begin
+  // Default values
+  edit2.text := inttostr(Default_CCLevelGood);
+  edit3.text := inttostr(Default_CCLevelModerate);
+  edit4.text := inttostr(Default_CCLevelComplex);
+  Shape1.Brush.Color := Default_CCLevelGoodColor;
+  Shape2.Brush.Color := Default_CCLevelModerateColor;
+  Shape3.Brush.Color := Default_CCLevelComplexColor;
+  Shape4.Brush.Color := Default_CCLevelUnstableColor;
+End;
+
 Procedure TForm2.Button2Click(Sender: TObject);
 Begin
   // Select .lpi File
+  OpenDialog1.InitialDir := Label6.Caption;
   If OpenDialog1.Execute Then Begin
     If label6.caption = '' Then Begin
       label6.caption := ExcludeTrailingPathDelimiter(ExtractFilePath(OpenDialog1.FileName));
@@ -403,6 +447,8 @@ Var
 Begin
   OpenDialog2.InitialDir := Label6.Caption;
   If OpenDialog2.Execute Then Begin
+    // Ohne Projektordner könnten die Dateinamen nicht relativ gespeichert werden
+    If Label6.Caption = '' Then Label6.Caption := ExcludeTrailingPathDelimiter(ExtractFilePath(OpenDialog2.FileName));
     For i := 0 To OpenDialog2.Files.Count - 1 Do Begin
       j := FileInList(OpenDialog2.Files[i]);
       If j <> -1 Then Begin
@@ -427,7 +473,7 @@ Var
 Begin
   // Remove file
   If CheckListBox1.ItemIndex = -1 Then Begin
-    showmessage('Error, nothing selected.');
+    showmessage('Please select the file to remove first.');
     exit;
   End;
   (*
@@ -436,7 +482,7 @@ Begin
    *)
   If fList[CheckListBox1.ItemIndex].FromLPI Then Begin
     showmessage('The selected file is loaded through the .lpi file, it can only be disabled.' + LineEnding +
-      'To remove the file use the "edit.lpi" button.');
+      'To remove the file from the .lpi file use the "' + Button7.Caption + '" button.');
     CheckListBox1.Checked[CheckListBox1.ItemIndex] := false;
     fList[CheckListBox1.ItemIndex].Enabled := false;
   End
@@ -451,7 +497,20 @@ Begin
 End;
 
 Procedure TForm2.Button1Click(Sender: TObject);
+Var
+  Good, Moderate, Complex: Integer;
 Begin
+  // OK
+  Good := strtointdef(Edit2.Text, Default_CCLevelGood);
+  Moderate := strtointdef(Edit3.Text, Default_CCLevelModerate);
+  Complex := strtointdef(Edit4.Text, Default_CCLevelComplex);
+  If (Good >= Moderate) Or (Moderate >= Complex) Then Begin
+    PageControl1.ActivePage := TabSheet1;
+    showmessage('Each limit of the cyclomatic complexity has to be greater than the one above.');
+    If Good >= Moderate Then Edit3.SetFocus
+    Else Edit4.SetFocus;
+    exit;
+  End;
   ModalResult := mrOK;
 End;
 
@@ -471,15 +530,23 @@ End;
 Procedure TForm2.UpdateFileList;
 Var
   i: Integer;
+  s: String;
 Begin
   fList := GetFileList(Label6.Caption, label2.Caption, fList);
   CheckListBox1.items.BeginUpdate;
   CheckListBox1.Clear;
   For i := 0 To high(fList) Do Begin
-    CheckListBox1.Items.Add(ExtractRelativePath(IncludeTrailingPathDelimiter(Label6.Caption), fList[i].FileName));
+    s := ExtractRelativePath(IncludeTrailingPathDelimiter(Label6.Caption), fList[i].FileName);
+    If Not FileExists(fList[i].FileName) Then s := s + ' (file not found)';
+    CheckListBox1.Items.Add(s);
     CheckListBox1.Checked[i] := fList[i].Enabled;
   End;
   CheckListBox1.items.EndUpdate;
+  // Lange Pfade passen nicht immer ganz ins Label
+  Label6.Hint := Label6.Caption;
+  Label2.Hint := Label2.Caption;
+  Button6.Enabled := Label2.Caption <> '';
+  Button7.Enabled := Label2.Caption <> '';
 End;
 
 Procedure TForm2.UpadeteSearchPathList;
@@ -563,19 +630,6 @@ Begin
     fpathList[i].Path := ExcludeTrailingPathDelimiter(ExtractRelativePath(aProject.RootFolder, fpathList[i].Path));
   End;
   aProject.SearchPaths := fpathList;
-End;
-
-Function TForm2.SelectLPIAndShow: Boolean;
-Begin
-  Button2.Click;
-  If label2.caption <> '' Then Begin
-    PageControl1.ActivePage := TabSheet2;
-    ShowModal;
-    result := true;
-  End
-  Else Begin
-    result := false;
-  End;
 End;
 
 End.

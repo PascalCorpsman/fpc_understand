@@ -94,6 +94,8 @@
 (*                      ADD: Analysis windows do no longer block the graph,   *)
 (*                           sortable and searchable tables                   *)
 (*                      ADD: Callgraph with zoom, search and automatic layout *)
+(*                      ADD: Cancel, checks and explanations in the project   *)
+(*                           settings                                         *)
 (*                                                                            *)
 (* Known Bugs  : - if a project holds 2 units with the same name              *)
 (*                 the dependency graph will merge them to one                *)

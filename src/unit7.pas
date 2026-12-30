@@ -61,7 +61,7 @@ Uses LCLType, LazFileUtils, ufpc_understand;
 Procedure TForm7.FormCreate(Sender: TObject);
 Begin
   caption := '.lpi editor';
-  label1.caption := 'Filelist';
+  label1.caption := 'Files of the Lazarus project (checked = part of the project):';
   Constraints.MinHeight := Height;
   Constraints.MinWidth := Width;
   lpiFile := TDOMXML.Create;
@@ -80,17 +80,20 @@ Begin
   // OK
   // Übernehmen der IsPartOf Attribute
   units := lpiFile.DocumentElement.FindPath('CONFIG.ProjectOptions.units');
-  unitfile := units.FirstChild;
+  unitfile := Nil;
+  If assigned(units) Then unitfile := units.FirstChild; // Ein Projekt ohne Dateien
   index := 0;
   While assigned(unitfile) Do Begin
-    If CheckListBox1.Items.Count <= index Then Begin
-      Raise exception.Create('Error invalid index in Array.');
-    End;
-    If GetIsPartOfProject(lpiFile, unitfile) <> CheckListBox1.Checked[index] Then Begin
-      SetIsPartOfProject(lpiFile, unitfile, CheckListBox1.Checked[index]);
+    If assigned(unitfile.FindNode('Filename')) Then Begin // Siehe LoadLPIFile
+      If CheckListBox1.Items.Count <= index Then Begin
+        Raise exception.Create('Error invalid index in Array.');
+      End;
+      If GetIsPartOfProject(lpiFile, unitfile) <> CheckListBox1.Checked[index] Then Begin
+        SetIsPartOfProject(lpiFile, unitfile, CheckListBox1.Checked[index]);
+      End;
+      inc(index);
     End;
     unitfile := units.NextSibling;
-    inc(index);
   End;
   lpiFile.Indent := '  ';
   lpiFile.SaveToFile(fFilename);
@@ -104,7 +107,7 @@ Var
 Begin
   // Remove Selected from file Project
   If CheckListBox1.ItemIndex = -1 Then Begin
-    showmessage('Error, nothing selected.');
+    showmessage('Please select the file to remove first.');
     exit;
   End;
   // 1. Einen "echten" Dateinamen daraus machen.
@@ -158,6 +161,7 @@ Var
 Begin
   ProjectPathDelim := '/';
   fFilename := aFilename;
+  caption := 'Edit ' + ExtractFileName(aFilename);
   lpiFile.LoadFromFile(aFilename);
   ProjectPathDelim := GetPathDelimFromLPIFile(lpiFile);
   CheckListBox1.Clear;
