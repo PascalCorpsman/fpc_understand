@@ -57,9 +57,18 @@ Type
     fAbsoluteFilename: String;
     fFrameNameCounter: integer;
     fformShowOnce: Boolean;
+    fLineBreak: String; // Die Art der Zeilenumbrüche der geladenen Datei
+    fBOM: String; // Das BOM der geladenen Datei, '' wenn es keins gibt
+    fLastLineBreak: Boolean; // True, wenn die geladene Datei mit einem Zeilenumbruch endet
+    Procedure LoadSource;
+    Procedure SaveSource;
+    Procedure StoreComments;
+    Function StoreFile(): Boolean; // Speichern der Kommentare und ggf. der Datei, False wenn der User abgebrochen hat
+    Procedure FocusComment(Data: PtrInt);
+    Procedure SelectComment(Const aFrame: TCommentFrame);
     Procedure RepositionAllComments;
     Function AddLineMark(Line: Integer): TCommentFrame;
-    Procedure RemoveLineMark(Line: integer);
+    Procedure RemoveComment(aFrame: TCommentFrame);
     Procedure OnRemoveCommentClick(Sender: TObject);
     Procedure OnSelectLineComment(Sender: TObject);
   public
@@ -73,6 +82,8 @@ Implementation
 
 {$R *.lfm}
 
+Uses LCLType;
+
 { TForm13 }
 
 Procedure TForm13.Button2Click(Sender: TObject);
@@ -81,15 +92,107 @@ Begin
 End;
 
 Procedure TForm13.FormCloseQuery(Sender: TObject; Var CanClose: Boolean);
-Var
-  i: Integer;
-  f: TCommentFrame;
 Begin
+  If Not StoreFile() Then CanClose := false;
+End;
+
+Procedure TForm13.LoadSource;
+Var
+  m: TMemoryStream;
+  s: String;
+Begin
+  m := TMemoryStream.Create;
+  Try
+    m.LoadFromFile(fAbsoluteFilename);
+    s := '';
+    setlength(s, m.Size);
+    If s <> '' Then m.Read(s[1], length(s));
+  Finally
+    m.free;
+  End;
+  fBOM := '';
+  If pos(#$EF#$BB#$BF, s) = 1 Then Begin
+    fBOM := #$EF#$BB#$BF;
+    delete(s, 1, 3);
+  End;
+  fLineBreak := LineEnding;
+  If pos(#13#10, s) <> 0 Then Begin
+    fLineBreak := #13#10;
+  End
+  Else If pos(#10, s) <> 0 Then Begin
+    fLineBreak := #10;
+  End;
+  fLastLineBreak := (s = '') Or (s[length(s)] In [#10, #13]);
+  SynEdit1.Lines.Text := s;
+  SynEdit1.Modified := false;
+End;
+
+Procedure TForm13.SaveSource;
+Var
+  m: TMemoryStream;
+  s: String;
+  i: Integer;
+Begin
+  // SynEdit1.Lines.SaveToFile würde die Zeilenumbrüche der Datei auf die des Betriebsystems ändern
+  s := fBOM;
+  For i := 0 To SynEdit1.Lines.Count - 1 Do Begin
+    s := s + SynEdit1.Lines[i];
+    If fLastLineBreak Or (i <> SynEdit1.Lines.Count - 1) Then s := s + fLineBreak;
+  End;
+  m := TMemoryStream.Create;
+  Try
+    If s <> '' Then m.Write(s[1], length(s));
+    m.SaveToFile(fAbsoluteFilename);
+  Finally
+    m.free;
+  End;
+  // Beim Editieren sind die Markierungen gewandert -> die Kommentare müssen mit
+  For i := 0 To ScrollBox1.ComponentCount - 1 Do Begin
+    (ScrollBox1.Components[i] As TCommentFrame).Line := (ScrollBox1.Components[i] As TCommentFrame).Mark.Line;
+  End;
+  SynEdit1.Modified := false;
+  caption := 'File preview: ' + ExtractFileName(frelativeFilename);
+End;
+
+Procedure TForm13.StoreComments;
+Var
+  i, j: Integer;
+  f: TCommentFrame;
+  c: TLineComments;
+  found: Boolean;
+Begin
+  // Kommentare deren Zeile sich verschoben hat, oder die leer sind löschen
+  c := fProject.GetLineComments();
+  For i := 0 To high(c) Do Begin
+    If c[i].Filename = frelativeFilename Then Begin
+      found := false;
+      For j := 0 To ScrollBox1.ComponentCount - 1 Do Begin
+        f := ScrollBox1.Components[j] As TCommentFrame;
+        If (f.Line = c[i].Line) And (trim(f.Memo1.Text) <> '') Then found := true;
+      End;
+      If Not found Then fProject.RemoveLineComment(frelativeFilename, c[i].Line);
+    End;
+  End;
   // Speichern aller Unit Kommentare
   For i := 0 To ScrollBox1.ComponentCount - 1 Do Begin
     f := ScrollBox1.Components[i] As TCommentFrame;
-    fProject.SetLineComment(frelativeFilename, f.Line, f.Memo1.Text);
+    If trim(f.Memo1.Text) <> '' Then fProject.SetLineComment(frelativeFilename, f.Line, f.Memo1.Text);
   End;
+End;
+
+Function TForm13.StoreFile(): Boolean;
+Begin
+  result := true;
+  If SynEdit1.Modified Then Begin
+    Case Application.MessageBox(pchar('Do you want to save the changes in "' + frelativeFilename + '"?'), 'Question', MB_ICONQUESTION Or MB_YESNOCANCEL) Of
+      ID_YES: SaveSource;
+      ID_NO: SynEdit1.Modified := false;
+    Else Begin
+        exit(false);
+      End;
+    End;
+  End;
+  StoreComments;
 End;
 
 Procedure TForm13.FormCreate(Sender: TObject);
@@ -111,8 +214,7 @@ End;
 
 Procedure TForm13.MenuItem1Click(Sender: TObject);
 Begin
-  SynEdit1.Lines.SaveToFile(fAbsoluteFilename);
-  caption := 'File preview: ' + ExtractFileName(frelativeFilename);
+  SaveSource;
 End;
 
 Procedure TForm13.MenuItem2Click(Sender: TObject);
@@ -121,6 +223,7 @@ Var
   i: Integer;
 Begin
   // Export Comments
+  StoreComments;
   If ScrollBox1.ComponentCount = 0 Then Begin
     showmessage('Error, nothing to export.');
     exit;
@@ -161,6 +264,32 @@ Procedure TForm13.SynEdit1GutterClick(Sender: TObject; X, Y, Line: integer;
   mark: TSynEditMark);
 Begin
   AddLineMark(Line);
+End;
+
+Procedure TForm13.FocusComment(Data: PtrInt);
+Var
+  i: Integer;
+Begin
+  For i := 0 To ScrollBox1.ComponentCount - 1 Do Begin
+    If (ScrollBox1.Components[i] = TComponent(Data)) And visible Then Begin
+      (ScrollBox1.Components[i] As TCommentFrame).Memo1.SetFocus;
+      exit;
+    End;
+  End;
+End;
+
+Procedure TForm13.SelectComment(Const aFrame: TCommentFrame);
+Begin
+  // Scrollt die Scrollbox so hin, das das Element ausgewählt wird
+  // Und setzt den Fokus ins Memo
+  ScrollBox1.ScrollInView(aFrame);
+  // Nicht direkt, da das SynEdit nach dem Klick auf den Gutter den Fokus wieder zu sich holt
+  If visible Then Application.QueueAsyncCall(@FocusComment, PtrInt(aFrame));
+  // Scrollt das Synedit falls dieses die Zeile nicht anzeigt
+  If (aFrame.Mark.Line < SynEdit1.TopLine) Or (aFrame.Mark.Line >= SynEdit1.TopLine + SynEdit1.Height Div SynEdit1.LineHeight) Then Begin
+    SynEdit1.TopLine := SynEdit1.Lines.Count - 1;
+    SynEdit1.TopLine := aFrame.Mark.Line;
+  End;
 End;
 
 Procedure TForm13.RepositionAllComments;
@@ -213,37 +342,17 @@ Begin
 End;
 
 Function TForm13.AddLineMark(Line: Integer): TCommentFrame;
-  Procedure SelectLine;
-  Var
-    i: integer;
-  Begin
-    // Scrollt die Scrollbox so hin, das das "Line" Element ausgewählt wird
-    // Und setzt den Fokus ins Memo
-    For i := 0 To ScrollBox1.ControlCount - 1 Do Begin
-      If (ScrollBox1.Components[i] As TCommentFrame).Line = Line Then Begin
-        ScrollBox1.ScrollInView(ScrollBox1.Components[i] As TControl);
-        If visible Then (ScrollBox1.Components[i] As TCommentFrame).Memo1.SetFocus;
-        result := ScrollBox1.Components[i] As TCommentFrame;
-        break;
-      End;
-    End;
-    // Scrollt das Synedit falls dieses die Zeile nicht anzeigt
-    If (line < SynEdit1.TopLine) Or (line >= SynEdit1.TopLine + SynEdit1.Height Div SynEdit1.LineHeight) Then Begin
-      SynEdit1.TopLine := SynEdit1.Lines.Count - 1;
-      SynEdit1.TopLine := Line;
-    End;
-  End;
 Var
   m: TSynEditMark;
   f: TCommentFrame;
   i: Integer;
 Begin
-  result := Nil;
   // 1. Suchen ob es die Markierung bereits gibt
-  For i := 0 To SynEdit1.Marks.Count - 1 Do Begin
-    If SynEdit1.Marks[i].Line = Line Then Begin
+  For i := 0 To ScrollBox1.ComponentCount - 1 Do Begin
+    result := ScrollBox1.Components[i] As TCommentFrame;
+    If result.Mark.Line = Line Then Begin
       // Wenn Ja wählen wir sie Seitlich an ...
-      SelectLine;
+      SelectComment(result);
       exit;
     End;
   End;
@@ -260,6 +369,7 @@ Begin
   f.name := 'Comment' + inttostr(fFrameNameCounter);
   f.Parent := ScrollBox1;
   f.Line := Line;
+  f.Mark := m;
   f.Width := ScrollBox1.ClientWidth;
   f.Anchors := [akLeft, akTop]; // akRight funktioniert hier nicht, deswegen wird das im OnResize korrigiert
   f.Button1.OnClick := @OnRemoveCommentClick;
@@ -267,38 +377,26 @@ Begin
   f.PopupMenu := PopupMenu2;
   f.Memo1.PopupMenu := PopupMenu2;
   RepositionAllComments;
-  SelectLine;
+  SelectComment(f);
+  result := f;
 End;
 
-Procedure TForm13.RemoveLineMark(Line: integer);
-Var
-  i: Integer;
+Procedure TForm13.RemoveComment(aFrame: TCommentFrame);
 Begin
-  For i := 0 To SynEdit1.Marks.Count - 1 Do Begin
-    If SynEdit1.Marks[i].Line = Line Then Begin
-      SynEdit1.Marks[i].Free;
-      break;
-    End;
-  End;
-  For i := 0 To ScrollBox1.ComponentCount - 1 Do Begin
-    If (ScrollBox1.Components[i] As TCommentFrame).Line = Line Then Begin
-      ScrollBox1.Components[i].Free;
-      break;
-    End;
-  End;
-  fProject.RemoveLineComment(frelativeFilename, line);
+  fProject.RemoveLineComment(frelativeFilename, aFrame.Line);
+  aFrame.Mark.Free;
+  aFrame.Free;
   RepositionAllComments;
 End;
 
 Procedure TForm13.OnRemoveCommentClick(Sender: TObject);
 Begin
-  RemoveLineMark(((sender As TButton).Parent As TCommentFrame).Line);
+  RemoveComment((sender As TButton).Parent As TCommentFrame);
 End;
 
 Procedure TForm13.OnSelectLineComment(Sender: TObject);
 Begin
-  // Add ist hier eigentlich falsch, aber der Add code selectiert auch, wenn Line bereits existiert, also stimmts doch wieder ;)
-  AddLineMark(((sender As TMemo).Parent As TCommentFrame).Line);
+  SelectComment((sender As TMemo).Parent As TCommentFrame);
 End;
 
 Procedure TForm13.OpenFile(Project: TProject; Const Filename: String;
@@ -313,7 +411,7 @@ Begin
   fAbsoluteFilename := ConcatRelativePath(fProject.Rootfolder, Filename);
 
   If FileExists(fAbsoluteFilename) Then Begin
-    SynEdit1.Lines.LoadFromFile(fAbsoluteFilename);
+    LoadSource;
     For i := SynEdit1.Marks.Count - 1 Downto 0 Do Begin
       SynEdit1.Marks[i].free;
     End;
