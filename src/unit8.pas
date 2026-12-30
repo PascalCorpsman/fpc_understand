@@ -724,6 +724,7 @@ Begin
   GraphBox1.Graph.UndoMarkings;
   GraphBox1.Graph.MarkCycles();
   GraphBox1.Invalidate;
+  If GraphBox1.MarkedCount = 0 Then Showmessage('No cycles found.');
 End;
 
 Procedure TForm8.FormCloseQuery(Sender: TObject; Var CanClose: Boolean);

@@ -150,6 +150,7 @@ Type
     // Anwahl
     Function NodeAt(X, Y: Integer): Integer; // Bildschirmkoordinaten, -1 = kein Knoten
     Function SelectedCount: Integer;
+    Function MarkedCount: Integer;
     Procedure SelectNode(Index: Integer; KeepSelection: Boolean = false); // -1 = Alles Abwählen
     Procedure SelectAll;
     Procedure HideUnrelated; // Blendet alle Knoten aus, die weder angewählt noch direkt mit einem angewählten verbunden sind
@@ -918,6 +919,16 @@ Begin
         exit;
       End;
     End;
+  End;
+End;
+
+Function TGraphView.MarkedCount: Integer;
+Var
+  i: Integer;
+Begin
+  result := 0;
+  For i := 0 To Graph.NodeCount - 1 Do Begin
+    If Graph.GetMarked(i) Then inc(result);
   End;
 End;
 

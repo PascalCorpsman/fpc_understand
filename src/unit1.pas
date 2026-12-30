@@ -698,6 +698,7 @@ Begin
   GraphBox1.Graph.UndoMarkings;
   GraphBox1.Graph.MarkCycles();
   GraphBox1.Invalidate;
+  If GraphBox1.MarkedCount = 0 Then Showmessage('No cycles found, no unit uses itself via other units.');
 End;
 
 Procedure TForm1.MenuItem18Click(Sender: TObject);
@@ -797,14 +798,27 @@ Begin
   GraphBox1.Graph.UndoMarkings;
   GraphBox1.Graph.MarkNodesWithNoParents();
   GraphBox1.Invalidate;
+  If GraphBox1.MarkedCount = 0 Then Showmessage('Each unit is used by at least one other unit.');
 End;
 
 Procedure TForm1.MenuItem24Click(Sender: TObject);
+Var
+  i, j: Integer;
+  n: TNode;
+  HasChild: Boolean;
 Begin
-  // MarkNodesWithNoChildrens
+  // MarkNodesWithNoChildrens, ausgeblendete Units (z.B. die Externen) zählen nicht als Kinder
   GraphBox1.Graph.UndoMarkings;
-  GraphBox1.Graph.MarkNodesWithNoChildrens();
+  For i := 0 To GraphBox1.Graph.NodeCount - 1 Do Begin
+    n := GraphBox1.Graph.Node[i];
+    HasChild := false;
+    For j := 0 To high(n.Edges) Do Begin
+      If GraphBox1.Graph.IsNodeVisible(n.Edges[j].EndIndex) Then HasChild := true;
+    End;
+    If Not HasChild Then GraphBox1.Graph.MarkNode(i);
+  End;
   GraphBox1.Invalidate;
+  If GraphBox1.MarkedCount = 0 Then Showmessage('Each unit uses at least one other unit.');
 End;
 
 Procedure TForm1.MenuItem25Click(Sender: TObject);
