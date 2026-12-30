@@ -231,7 +231,7 @@ Function ExportCommentsAsCSV(Comments: TLineComments; Filename: String): Boolean
 
 Implementation
 
-Uses IniFiles, Dialogs, LazFileUtils, LCLType, forms, Math;
+Uses IniFiles, Dialogs, LazFileUtils, LCLType, forms;
 
 Procedure Nop;
 Begin
@@ -758,16 +758,13 @@ Begin
   // 1. Sortieren nach Dateinamen
   QuickFilename(0, high(Comments));
   startindex := 0;
-  Endindex := 1;
-  While Endindex <= high(Comments) Do Begin
+  For Endindex := 1 To high(Comments) Do Begin
     If Comments[startindex].Filename <> Comments[Endindex].Filename Then Begin
-      Export(startindex, Endindex);
-      startindex := Endindex + 1;
+      Export(startindex, Endindex - 1);
+      startindex := Endindex;
     End;
-    Endindex := Endindex + 1;
   End;
-  Endindex := min(Endindex, high(Comments));
-  Export(startindex, Endindex);
+  Export(startindex, high(Comments));
   // 2. Exportieren Nach Dateinamen
   sl.SaveToFile(Filename);
   sl.free;
@@ -1076,7 +1073,12 @@ End;
 
 Procedure TProject.SetLineComment(aFilename: String; line: Integer;
   Comment: String);
+Var
+  i: Integer;
 Begin
+  For i := 0 To high(fLineComments) Do Begin
+    If (fLineComments[i].Line = line) And (fLineComments[i].Filename = aFilename) And (fLineComments[i].Comment = Comment) Then exit; // Keine Änderung
+  End;
   RemoveLineComment(aFilename, line);
   setlength(fLineComments, high(fLineComments) + 2);
   fLineComments[high(fLineComments)].Line := line;
@@ -1186,6 +1188,7 @@ Begin
   Clear;
   If Not FileExists(aFilename) Then Begin
     showmessage('Error, could not find: ' + aFilename);
+    exit;
   End;
   ini := TIniFile.Create(aFilename);
   // General
@@ -1213,7 +1216,7 @@ Begin
   If fFiles.RootFolder <> '' Then Begin
     fFiles.RootFolder := IncludeTrailingPathDelimiter(fFiles.RootFolder);
   End;
-  fFiles.LPISource := ini.ReadString('Files', 'LPISource', '');
+  fFiles.LPISource := FixPathDelims(ini.ReadString('Files', 'LPISource', ''));
   cnt := ini.readInteger('Files', 'Count', 0);
 
   (*
@@ -1250,7 +1253,7 @@ Begin
   setlength(fLineComments, cnt);
   For i := 0 To high(fLineComments) Do Begin
     fLineComments[i].Line := ini.ReadInteger('LineComments', 'Comment' + inttostr(i) + 'Line', -1);
-    fLineComments[i].Filename := ini.ReadString('LineComments', 'Comment' + inttostr(i) + 'File', '');
+    fLineComments[i].Filename := FixPathDelims(ini.ReadString('LineComments', 'Comment' + inttostr(i) + 'File', ''));
     fLineComments[i].Comment := DeSerialize(ini.ReadString('LineComments', 'Comment' + inttostr(i) + 'Comment', ''));
   End;
 
