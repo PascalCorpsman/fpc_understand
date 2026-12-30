@@ -64,8 +64,10 @@ Type
     fLineBreak: String; // Die Art der Zeilenumbrüche der geladenen Datei
     fBOM: String; // Das BOM der geladenen Datei, '' wenn es keins gibt
     fLastLineBreak: Boolean; // True, wenn die geladene Datei mit einem Zeilenumbruch endet
+    fSource: String; // Der Inhalt der Datei beim Laden bzw. letzten Speichern
+    Function ReadSource(): String; // Der aktuelle Inhalt der Datei
     Procedure LoadSource;
-    Procedure SaveSource;
+    Function SaveSource(): Boolean; // False wenn der User abgebrochen hat
     Procedure LoadComments;
     Procedure UpdateTitle;
     Procedure GotoLine(aLine: Integer);
@@ -105,20 +107,27 @@ Begin
   If Not StoreFile() Then CanClose := false;
 End;
 
-Procedure TForm13.LoadSource;
+Function TForm13.ReadSource(): String;
 Var
   m: TMemoryStream;
-  s: String;
 Begin
+  result := '';
   m := TMemoryStream.Create;
   Try
     m.LoadFromFile(fAbsoluteFilename);
-    s := '';
-    setlength(s, m.Size);
-    If s <> '' Then m.Read(s[1], length(s));
+    setlength(result, m.Size);
+    If result <> '' Then m.Read(result[1], length(result));
   Finally
     m.free;
   End;
+End;
+
+Procedure TForm13.LoadSource;
+Var
+  s: String;
+Begin
+  s := ReadSource();
+  fSource := s;
   fBOM := '';
   If pos(#$EF#$BB#$BF, s) = 1 Then Begin
     fBOM := #$EF#$BB#$BF;
@@ -136,12 +145,17 @@ Begin
   SynEdit1.Modified := false;
 End;
 
-Procedure TForm13.SaveSource;
+Function TForm13.SaveSource(): Boolean;
 Var
   m: TMemoryStream;
   s: String;
   i: Integer;
 Begin
+  result := false;
+  // Das Fenster kann beliebig lange offen sein, so lange kann die Datei auch wo anders (z.B. in Lazarus) geändert worden sein
+  If FileExists(fAbsoluteFilename) And (ReadSource() <> fSource) Then Begin
+    If Application.MessageBox(pchar('"' + frelativeFilename + '" was changed by another program, do you want to overwrite these changes?'), 'Question', MB_ICONQUESTION Or MB_YESNO) <> ID_YES Then exit;
+  End;
   // SynEdit1.Lines.SaveToFile würde die Zeilenumbrüche der Datei auf die des Betriebsystems ändern
   s := fBOM;
   For i := 0 To SynEdit1.Lines.Count - 1 Do Begin
@@ -155,6 +169,7 @@ Begin
   Finally
     m.free;
   End;
+  fSource := s;
   // Beim Editieren sind die Markierungen gewandert -> die Kommentare müssen mit
   For i := 0 To ScrollBox1.ComponentCount - 1 Do Begin
     (ScrollBox1.Components[i] As TCommentFrame).Line := (ScrollBox1.Components[i] As TCommentFrame).Mark.Line;
@@ -163,6 +178,7 @@ Begin
   SynEdit1.Modified := false;
   UpdateTitle;
   If assigned(OnSaved) Then OnSaved(self);
+  result := true;
 End;
 
 Procedure TForm13.UpdateTitle;
@@ -216,6 +232,7 @@ Var
   f: TCommentFrame;
   c: TLineComments;
   found: Boolean;
+  s: String;
 Begin
   If Not Visible Then exit;
   // Kommentare deren Zeile sich verschoben hat, oder die leer sind löschen
@@ -232,8 +249,18 @@ Begin
   End;
   // Speichern aller Unit Kommentare
   For i := 0 To ScrollBox1.ComponentCount - 1 Do Begin
-    f := ScrollBox1.Components[i] As TCommentFrame;
-    If trim(f.Memo1.Text) <> '' Then fProject.SetLineComment(frelativeFilename, f.Line, f.Memo1.Text);
+    // Wurden Zeilen gelöscht oder eingefügt, können mehrere Kommentare die gleiche Zeile haben -> die gehören dann zusammen
+    s := '';
+    found := false;
+    For j := 0 To ScrollBox1.ComponentCount - 1 Do Begin
+      f := ScrollBox1.Components[j] As TCommentFrame;
+      If f.Line <> (ScrollBox1.Components[i] As TCommentFrame).Line Then Continue;
+      If j < i Then found := true; // Schon gespeichert
+      If trim(f.Memo1.Text) = '' Then Continue;
+      If s <> '' Then s := s + LineEnding;
+      s := s + f.Memo1.Text;
+    End;
+    If (s <> '') And (Not found) Then fProject.SetLineComment(frelativeFilename, (ScrollBox1.Components[i] As TCommentFrame).Line, s);
   End;
 End;
 
@@ -242,7 +269,7 @@ Begin
   result := true;
   If SynEdit1.Modified Then Begin
     Case Application.MessageBox(pchar('Do you want to save the changes in "' + frelativeFilename + '"?'), 'Question', MB_ICONQUESTION Or MB_YESNOCANCEL) Of
-      ID_YES: SaveSource;
+      ID_YES: If Not SaveSource() Then exit(false);
       ID_NO: SynEdit1.Modified := false;
     Else Begin
         exit(false);
@@ -504,7 +531,7 @@ Begin
     showmessage('Error, unable to find: ' + aFile);
     exit;
   End;
-  If Visible And (aFile = fAbsoluteFilename) Then Begin
+  If Visible And (aFile = fAbsoluteFilename) And (SynEdit1.Modified Or (ReadSource() = fSource)) Then Begin
     // Die Datei ist schon offen und hat ggf. Änderungen -> nur hin springen
     If aLine <> -1 Then GotoLine(aLine);
   End
