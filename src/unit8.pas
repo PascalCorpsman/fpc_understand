@@ -536,23 +536,54 @@ Begin
 End;
 
 Procedure TForm8.MenuItem9Click(Sender: TObject);
+Var
+  sl: TStringList;
+  i: Integer;
+  p: ^TMethodDeclaration;
 Begin
   // Export Marks as CSV
+  sl := TStringList.Create;
+  sl.add('Filename;Classname;Name;');
+  For i := 0 To GraphBox1.Graph.NodeCount - 1 Do Begin
+    If GraphBox1.Graph.Node[i].Marked Then Begin
+      p := GraphBox1.Graph.Node[i].UserData;
+      Case fMode Of
+        mMethods: sl.add(p^.FileName + ';' + p^.ClassName + ';' + p^.Name + ';');
+        mClasses: sl.add(p^.FileName + ';' + p^.ClassName + ';;');
+      Else Begin
+          sl.add(p^.FileName + ';;;');
+        End;
+      End;
+    End;
+  End;
+  If sl.Count = 1 Then Begin
+    showmessage('Error, no marked nodes, please mark nodes first.');
+  End
+  Else If SaveDialog1.Execute Then Begin
+    sl.SaveToFile(SaveDialog1.FileName);
+  End;
+  sl.free;
 End;
 
 Function TForm8.getMethodIndex(Value: String): integer;
 Var
-  i: Integer;
+  l, r, m: Integer;
 Begin
-  // TODO: Via Binärer Suche Realisieren !, Frage wie weit kommt die Suche mit mehrfach gleichen enträgen zurecht ?
+  // fMethods ist nach lName sortiert -> Binäre Suche, bei mehrfach gleichen Einträgen wird der 1. zurück gegeben
   result := -1;
   value := LowerCase(Value);
-  For i := 0 To high(fMethods) Do Begin
-    If fMethods[i].lName = Value Then Begin
-      result := i;
-      exit;
+  l := 0;
+  r := high(fMethods);
+  While l <= r Do Begin
+    m := (l + r) Div 2;
+    If CompareStr(fMethods[m].lName, Value) < 0 Then Begin
+      l := m + 1;
+    End
+    Else Begin
+      r := m - 1;
     End;
   End;
+  If (l <= high(fMethods)) And (fMethods[l].lName = Value) Then result := l;
 End;
 
 Procedure TForm8.GraphboxMouseUp(Sender: TObject; Button: TMouseButton;
@@ -719,6 +750,7 @@ Begin
     mUnits: g := 'UnitsNodes';
     mNone: exit;
   End;
+  If fNodeInfoFile = '' Then exit; // Das Projekt wurde noch nicht gespeichert
   ini := TIniFile.Create(fNodeInfoFile);
   ini.CacheUpdates := true;
   For i := 0 To GraphBox1.Graph.NodeCount - 1 Do Begin
@@ -743,7 +775,7 @@ Begin
     b := fMethods[Calls[i].Calle].Name;
     si := GraphBox1.Graph.AddNode(fMethods[Calls[i].Caller].FileName + '.' + fMethods[Calls[i].Caller].ClassName + '.' + fMethods[Calls[i].Caller].lName, a, @fMethods[Calls[i].Caller]); // Caller
     ei := GraphBox1.Graph.AddNode(fMethods[Calls[i].Calle].FileName + '.' + fMethods[Calls[i].Calle].ClassName + '.' + fMethods[Calls[i].Calle].lName, b, @fMethods[Calls[i].Calle]); // Calle
-    If (Not MenuItem22.Checked) Or (a <> b) Then Begin
+    If (Not MenuItem22.Checked) Or (si <> ei) Then Begin // Der Name reicht nicht, viele Klassen haben z.B. ein Create
       GraphBox1.Graph.AddEdge(si, ei, clblack, Nil, true);
     End;
   End;
@@ -765,7 +797,7 @@ Begin
       b := fMethods[Calls[i].Calle].ClassName;
       si := GraphBox1.Graph.AddNode(fMethods[Calls[i].Caller].FileName + '.' + fMethods[Calls[i].Caller].ClassName, a, @fMethods[Calls[i].Caller]); // Caller
       ei := GraphBox1.Graph.AddNode(fMethods[Calls[i].Calle].FileName + '.' + fMethods[Calls[i].Calle].ClassName, b, @fMethods[Calls[i].Calle]); // Calle
-      If (Not MenuItem22.Checked) Or (a <> b) Then Begin
+      If (Not MenuItem22.Checked) Or (si <> ei) Then Begin
         GraphBox1.Graph.AddEdge(si, ei, clblack, Nil, true);
       End;
     End;
@@ -787,7 +819,7 @@ Begin
     b := ExtractFileNameOnly(fMethods[Calls[i].Calle].FileName);
     si := GraphBox1.Graph.AddNode(fMethods[Calls[i].Caller].FileName, a, @fMethods[Calls[i].Caller]); // Caller
     ei := GraphBox1.Graph.AddNode(fMethods[Calls[i].Calle].FileName, b, @fMethods[Calls[i].Calle]); // Calle
-    If (Not MenuItem22.Checked) Or (a <> b) Then Begin
+    If (Not MenuItem22.Checked) Or (si <> ei) Then Begin
       GraphBox1.Graph.AddEdge(si, ei, clblack, Nil, true);
     End;
   End;
@@ -835,6 +867,8 @@ Var
   found: Boolean;
   unitfile: String;
 Begin
+  // Der alte Graph zeigt auf die alte Methodenliste und gehört ggf. zu einem anderen Projekt -> der darf nicht mehr gespeichert werden
+  GraphBox1.Graph.Clear;
   fNodeInfoFile := NodeInfoFile;
   // 1. Erstellen einer Liste aller Verfügbarer Funktionen aus Allen Dateien
   setlength(fMethods, 1024);
@@ -867,7 +901,7 @@ Begin
         // Theoretisch will der nun i auf l verlinken
         index := l;
         // Aber nicht nur l auch alle nachfolger die den Selben namen haben !
-        While (index < high(fMethods)) And (fMethods[l].lName = fMethods[index].lName) Do Begin
+        While (index <= high(fMethods)) And (fMethods[l].lName = fMethods[index].lName) Do Begin
           (*
            Das Problem ist, dass wir hier viel zu viele finden, weil wir ja keine echt Code analyse haben
            Ruft eine Funktion TXY.Create z.b. inherited create auf -> Dann findet die viel zu viele
