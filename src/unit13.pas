@@ -76,7 +76,7 @@ Type
     Procedure SelectComment(Const aFrame: TCommentFrame);
     Procedure RepositionAllComments;
     Function AddLineMark(Line: Integer): TCommentFrame;
-    Procedure RemoveComment(aFrame: TCommentFrame);
+    Procedure RemoveComment(Data: PtrInt);
     Procedure OnRemoveCommentClick(Sender: TObject);
     Procedure OnSelectLineComment(Sender: TObject);
   public
@@ -475,12 +475,21 @@ Begin
   result := f;
 End;
 
-Procedure TForm13.RemoveComment(aFrame: TCommentFrame);
+Procedure TForm13.RemoveComment(Data: PtrInt);
+Var
+  i: Integer;
+  f: TCommentFrame;
 Begin
-  fProject.RemoveLineComment(frelativeFilename, aFrame.Line);
-  aFrame.Mark.Free;
-  aFrame.Free;
-  RepositionAllComments;
+  For i := 0 To ScrollBox1.ComponentCount - 1 Do Begin
+    If ScrollBox1.Components[i] = TComponent(Data) Then Begin
+      f := ScrollBox1.Components[i] As TCommentFrame;
+      fProject.RemoveLineComment(frelativeFilename, f.Line);
+      f.Mark.Free;
+      f.Free;
+      RepositionAllComments;
+      exit;
+    End;
+  End;
 End;
 
 Procedure TForm13.OnRemoveCommentClick(Sender: TObject);
@@ -491,7 +500,8 @@ Begin
   If trim(f.Memo1.Text) <> '' Then Begin
     If Application.MessageBox(pchar(format('Do you want to remove the comment of line %d?', [f.Mark.Line])), 'Question', MB_ICONQUESTION Or MB_YESNO) <> ID_YES Then exit;
   End;
-  RemoveComment(f);
+  // Nicht direkt, sonst würde der Button in seinem eigenen OnClick frei gegeben
+  Application.QueueAsyncCall(@RemoveComment, PtrInt(f));
 End;
 
 Procedure TForm13.OnSelectLineComment(Sender: TObject);
