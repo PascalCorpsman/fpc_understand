@@ -18,7 +18,7 @@ The included source editor has a comment function. The created comments can be e
 
 ![Codereviews](images/fpc_understand_review_view.png)
 
-The program is mainly designed to work with Lazarus .lpi files, but it is not forced to use .lpi files.
+The program is mainly designed to work with Lazarus .lpi files, but it is not forced to use .lpi files, it can also analyze a folder with Pascal files.
 
 All statistics and analyses are exportable in .csv file format (except the unit dependency graph this is exported as image, the callgraph can be exported as both)
 
@@ -33,9 +33,13 @@ Compile the code using Lazarus 2.2.0 or higher, all plattforms where you can run
 3. Analyze the units with the buttons of the toolbar (see below).
 4. "File" -> "Save project" stores the arrangement of the graph, the settings and the review comments in a .fpu file. The start page and "File" -> "Recent projects" list the last used projects.
 
-Without a .lpi file: open "Project" -> "Project settings" (F4), choose the project root folder and add the source files in page "Files". Here you can also add files that are not included in the .lpi file, edit the .lpi file, or exclude files from the analysis. The limits and colors of the cyclomatic complexity are defined in page "General".
+When the program starts it asks whether the last project should be loaded. "File" -> "Load last project at start" defines if it asks, always or never loads the last project.
 
-After changing the source code press F5 to read all files again, windows that are already open are updated.
+Without a .lpi file: click "Import a folder with Pascal files" on the start page (or drop the folder onto the window). All .pas, .pp and .lpr files of the folder and its subfolders are analyzed, .inc files are read where they are included with {$I ...}. Folders that start with a dot and the backup folders of Lazarus and Delphi are skipped. New files are found automatically with the next reload (F5).
+
+To choose single files open "Project" -> "Project settings" (F4), choose the project root folder and add the source files in page "Files". Here you can also add files that are not included in the .lpi file, edit the .lpi file, or exclude files from the analysis. The limits and colors of the cyclomatic complexity are defined in page "General".
+
+After changing the source code press F5 to read all files again, windows that are already open are updated. Reading large projects shows a progress window and can be canceled.
 
 ## The dependency graph
 
@@ -79,10 +83,10 @@ Open the code of a unit (Ctrl + E, or a double click in one of the tables), move
 
 
 ## Known issues:
-- The graph component does not support "same" filenames in the project. 
-  
-  -> If your project contains 2 .pas files with same name but in different locations the graph will merge them into one single node, this will produce invalid dependencies
+- Units with the same name
+
+  -> If a project contains multiple units with the same name, they are shown with their relative filename. Which of them is meant by a "uses" is a guess: first the unit in the same folder, then the folder of the .lpi file and the search paths, then the nearest folder. A path given by "uses foo in 'path/foo.pas'" is not evaluated.
 
 - The callgraph analysis is more a heuristic than a real code "understanding" 
 
-  -> function pointers are not evaluated, function calls that have the same name are merged into the same node (see "same" filename issue)
+  -> function pointers are not evaluated, function calls that have the same name are merged into the same node
