@@ -61,6 +61,7 @@ Type
     Function Coupling(aWidth, aHeight: Single): TDrawing;
     Function Matrix(aWidth, aHeight: Single): TDrawing;
   public
+    ShrinkToFit: Boolean; // True, dann werden Balkendiagramme mit wenigen Einträgen niedriger als verlangt
     Constructor Create(aAllFiles, aFiles: TProjectFilesInfo; aProject: TProject);
     Function Chart(aKind: TChartKind; aWidth, aHeight: Single): TDrawing;
     Function Info(aKind: TChartKind): String; // Was genau ist zu sehen
@@ -179,6 +180,7 @@ Var
   Names: TStringList;
 Begin
   Inherited Create;
+  ShrinkToFit := false;
   fFiles := aFiles;
   fAllFiles := aAllFiles;
   fProject := aProject;
@@ -208,6 +210,7 @@ End;
 Function TProjectCharts.NoData(aWidth, aHeight: Single; Const aText: String
   ): TDrawing;
 Begin
+  If ShrinkToFit Then aHeight := min(aHeight, 40);
   result := TDrawing.Create(aWidth, aHeight);
   result.Text(aWidth / 2, aHeight / 2, aText, FontSize, ColorTextLight, daCenter);
 End;
@@ -588,6 +591,7 @@ Begin
   If cnt = 0 Then exit(NoData(aWidth, aHeight, 'No method is above the limit.'));
   setlength(Bars, cnt);
   SortBars(Bars, 0, cnt - 1);
+  If ShrinkToFit Then aHeight := min(aHeight, 30 + cnt * MaxBarHeight);
   result := TDrawing.Create(aWidth, aHeight);
   DrawBars(result, DrawRect(4, 4, aWidth - 4, aHeight - 22), Bars);
   DrawLevelLegend(result, 4, aHeight - 9);
@@ -624,6 +628,7 @@ Begin
   If cnt = 0 Then exit(NoData(aWidth, aHeight, 'No file is above the limit.'));
   setlength(Bars, cnt);
   SortBars(Bars, 0, cnt - 1);
+  If ShrinkToFit Then aHeight := min(aHeight, 30 + cnt * MaxBarHeight);
   result := TDrawing.Create(aWidth, aHeight);
   DrawBars(result, DrawRect(4, 4, aWidth - 4, aHeight - 22), Bars);
   DrawLevelLegend(result, 4, aHeight - 9);
@@ -728,6 +733,7 @@ Begin
   If cnt = 0 Then exit(NoData(aWidth, aHeight, 'No unit uses another one.'));
   setlength(Bars, cnt);
   SortBars(Bars, 0, cnt - 1);
+  If ShrinkToFit Then aHeight := min(aHeight, 46 + cnt * MaxBarHeight);
   result := TDrawing.Create(aWidth, aHeight);
   m := 1;
   cnt := min(cnt, max(1, trunc((aHeight - 46) / MinBarHeight)));

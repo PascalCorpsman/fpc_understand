@@ -517,6 +517,11 @@ object Form1: TForm1
         Caption = 'Export as image ...'
         OnClick = MenuItem43Click
       end
+      object MenuItem80: TMenuItem
+        Caption = 'Create report ...'
+        ShortCut = 16464
+        OnClick = MenuItem80Click
+      end
       object Separator13: TMenuItem
         Caption = '-'
       end

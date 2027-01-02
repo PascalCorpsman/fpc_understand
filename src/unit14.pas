@@ -110,7 +110,7 @@ Begin
   Try
     aTask.Start();
     t := GetTickCount64;
-    While (Not aTask.Finished()) And (GetTickCount64 - t < ShowDelay) Do sleep(1);
+    While (Not aTask.Finished()) And ((GetTickCount64 - t < ShowDelay) Or Not Application.ShowMainForm) Do sleep(1); // Ohne Hauptfenster (Kommandozeile) gibt es auch keinen Fortschritt
     If Not aTask.Finished() Then Begin
       Screen.Cursor := crDefault;
       fTask := aTask;

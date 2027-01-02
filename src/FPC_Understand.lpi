@@ -267,6 +267,14 @@
         <UnitName Value="Unit15"/>
       </Unit>
       <Unit>
+        <Filename Value="unit16.pas"/>
+        <IsPartOfProject Value="True"/>
+        <ComponentName Value="Form16"/>
+        <HasResources Value="True"/>
+        <ResourceBaseClass Value="Form"/>
+        <UnitName Value="Unit16"/>
+      </Unit>
+      <Unit>
         <Filename Value="uprojectrisks.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
@@ -276,6 +284,22 @@
       </Unit>
       <Unit>
         <Filename Value="uprojectcharts.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="uclasstree.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="ucallgraph.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="updf.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="ureport.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>

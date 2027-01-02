@@ -1,7 +1,7 @@
 (******************************************************************************)
 (* FPC Understand                                                  30.03.2023 *)
 (*                                                                            *)
-(* Version     : 0.36                                                         *)
+(* Version     : 0.37                                                         *)
 (*                                                                            *)
 (* Author      : Uwe Schächterle (Corpsman)                                   *)
 (*                                                                            *)
@@ -103,6 +103,10 @@
 (*                      FIX: Units with the same name got merged to one node  *)
 (*                      FIX: "ScrollBar property out of range" on Linux       *)
 (*               0.37 - ADD: List of risks                                    *)
+(*                      ADD: Smooth graphs, export as vector graphic (.svg)   *)
+(*                      ADD: New charts (project map, dependency matrix,      *)
+(*                           coupling, size and complexity)                   *)
+(*                      ADD: Report as PDF or Markdown, also via command line *)
 (*                                                                            *)
 (* Known Bugs  : none                                                         *)
 (*                                                                            *)
@@ -128,7 +132,7 @@ Interface
 Uses
   Classes, SysUtils, Forms, Controls, Graphics, Dialogs, Menus, IniPropStorage,
   StdCtrls, ExtCtrls, ComCtrls, ugraphs, ugraphview, ufpc_understand,
-  ufpcparser, Types;
+  ufpcparser, Types, ureport;
 
 Const
   Version = '0.37';
@@ -236,6 +240,7 @@ Type
     MenuItem77: TMenuItem;
     MenuItem78: TMenuItem;
     MenuItem79: TMenuItem;
+    MenuItem80: TMenuItem;
     MenuItem8: TMenuItem;
     MenuItem9: TMenuItem;
     OpenDialog1: TOpenDialog;
@@ -341,6 +346,7 @@ Type
     Procedure MenuItem3Click(Sender: TObject);
     Procedure MenuItem42Click(Sender: TObject);
     Procedure MenuItem43Click(Sender: TObject);
+    Procedure MenuItem80Click(Sender: TObject);
     Procedure MenuItem44Click(Sender: TObject);
     Procedure MenuItem46Click(Sender: TObject);
     Procedure MenuItem48Click(Sender: TObject);
@@ -377,6 +383,7 @@ Type
   private
     fProject: TProject;
     fFiles: TProjectFilesInfo;
+    fMissingFiles, fFailedFiles: Integer; // Siehe TReportData
     fUnitIndex: TStringList; // Die UnitNames aus fFiles in Kleinbuchstaben, Objects = Index in fFiles
     fLoadLastProject: TLoadLastProject;
     fdefcaption: String;
@@ -398,6 +405,10 @@ Type
     Procedure ImportLPI(aFilename: String);
     Procedure ImportFolder(aFolder: String);
     Procedure SetFileInfos(Const aFiles: TProjectFilesInfo); // Der einzige Weg fFiles zu ändern
+    Procedure ShowError(Const aText: String); // Als Dialog, oder in der Konsole
+    Procedure RunReport;
+    Procedure RememberProject(Const aFilename: String); // Als letztes Projekt
+    Function ReportData: TReportData; // Graph muss der Aufrufer wieder freigeben
     Function UnitIndex(Const aUnitName: String): Integer; // Index in fFiles, -1 wenn die Unit nicht teil des Projektes ist
     Procedure UpdateFileDependencies();
 
@@ -444,6 +455,11 @@ Type
 Var
   Form1: TForm1;
 
+  (*
+   * True, wenn das Programm nur per Kommandozeile einen Bericht erstellen soll (es gibt dann keine Fenster), siehe RunReport
+   *)
+Function IsReportMode: Boolean;
+
 Implementation
 
 {$R *.lfm}
@@ -464,6 +480,7 @@ Uses LCLIntf, LCLType, IniFiles, Math, StrUtils, LazFileUtils
   , unit13 // Code Window
   , Unit14 // Progress
   , Unit15 // Risks
+  , Unit16 // Report
   , uformtools
   , uprojectscan
   ;
@@ -544,6 +561,123 @@ Begin
   Panel2.Width := EnsureRange(IniPropStorage1.ReadInteger('UnitListWidth', Panel2.Width), 150, 800);
 End;
 
+{$IFDEF Windows}
+Function AttachConsole(dwProcessId: DWORD): LongBool; stdcall; external 'kernel32.dll';
+{$ENDIF}
+
+Function IsReportMode: Boolean;
+Var
+  i: Integer;
+Begin
+  result := false;
+  For i := 1 To ParamCount Do Begin
+    If (ParamStr(i) = '--report') Or (ParamStr(i) = '--poster') Then result := true;
+  End;
+End;
+
+Procedure TForm1.ShowError(Const aText: String);
+Begin
+  If Not IsReportMode() Then Begin
+    showmessage(aText);
+    exit;
+  End;
+{$IFDEF Windows}
+  // Ein Programm mit Fenstern hat unter Windows erst mal keine Konsole
+  If Not IsConsole Then Begin
+    If Not AttachConsole(DWORD(-1)) Then exit;
+    IsConsole := true;
+    SysInitStdIO;
+  End;
+{$ENDIF}
+  writeln(StdErr, aText);
+  Flush(StdErr);
+End;
+
+Function TForm1.ReportData: TReportData;
+Begin
+  result.Files := fFiles;
+  result.Project := fProject;
+  result.Graph := GraphBox1.RenderToDrawing(false);
+  result.ProgramVersion := Version;
+  result.MissingFiles := fMissingFiles;
+  result.FailedFiles := fFailedFiles;
+End;
+
+(*
+ * FPC_Understand <Projekt> --report <Datei.pdf oder .md> [--short] [--poster <Datei.pdf>] [--a3]
+ *)
+Procedure TForm1.RunReport;
+Var
+  aProject, aReport, aPoster, s: String;
+  i: Integer;
+  Short: Boolean;
+  Settings: TPosterSettings;
+  Data: TReportData;
+Begin
+  ExitCode := 1;
+  aProject := '';
+  aReport := '';
+  aPoster := '';
+  Short := false;
+  Settings.A3 := false;
+  Settings.Zoom := 100;
+  Data := Default(TReportData);
+  Try
+    Try
+      i := 1;
+      While i <= ParamCount Do Begin
+        s := ParamStr(i);
+        Case s Of
+          '--report', '--poster': Begin
+              If (i = ParamCount) Or (copy(ParamStr(i + 1), 1, 2) = '--') Then Raise Exception.Create('Missing filename after ' + s);
+              inc(i);
+              If s = '--report' Then aReport := ExpandFileName(ParamStr(i))
+              Else aPoster := ExpandFileName(ParamStr(i));
+            End;
+          '--short': Short := true;
+          '--a3': Settings.A3 := true;
+        Else Begin
+            If copy(s, 1, 2) = '--' Then Raise Exception.Create('Unknown parameter: ' + s);
+            If aProject <> '' Then Raise Exception.Create('More than one project: ' + s);
+            aProject := s;
+          End;
+        End;
+        inc(i);
+      End;
+      If aProject = '' Then Raise Exception.Create('Usage: FPC_Understand <project> --report <file.pdf or file.md> [--short] [--poster <file.pdf>] [--a3]');
+      LoadProject(aProject);
+      If Not fProjectLoaded Or (length(fFiles) = 0) Then Raise Exception.Create('There are no units to analyze.');
+      Data := ReportData;
+      If aReport <> '' Then CreateReport(aReport, Data, Not Short);
+      If aPoster <> '' Then CreatePoster(aPoster, Data.Graph, fProject.Name, Version, Settings);
+      ExitCode := 0;
+    Except
+      On av: Exception Do ShowError('Error: ' + av.Message);
+    End;
+  Finally
+    Data.Graph.Free;
+    Application.Terminate;
+  End;
+End;
+
+Procedure TForm1.MenuItem80Click(Sender: TObject);
+Var
+  Data: TReportData;
+Begin
+  // Create report
+  If length(fFiles) = 0 Then Begin
+    showmessage('There are no units to analyze, please check the file list in the project settings (F4).');
+    exit;
+  End;
+  Form13.StoreComments; // Die Kommentare der gerade geöffneten Datei
+  Data := ReportData;
+  Try
+    Form16.Execute(Data);
+  Finally
+    Data.Graph.Free;
+  End;
+End;
+
 Procedure TForm1.Startup(Data: PtrInt);
 Var
   lp: String;
@@ -553,6 +687,10 @@ Begin
     If (Screen.CustomForms[i] <> self) And (Screen.CustomForms[i].BorderStyle = bsSizeable) Then RestoreWindowSize(Screen.CustomForms[i]);
   End;
   Form13.OnSaved := @OnCodeSaved;
+  If IsReportMode() Then Begin
+    RunReport;
+    exit;
+  End;
   // A project that is passed as param overrules the last project and is always loaded
   If ParamCount >= 1 Then Begin
     If ProjectExists(ParamStr(1)) Then Begin
@@ -1552,7 +1690,7 @@ Begin
   Panel1.Visible := true;
   MenuItem66Click(Nil); // Die Unit Liste, wenn sie gewünscht ist
   // Ohne Fokus springt dieser beim 1. Klick ins Suchfeld und schließt damit das gerade geöffnete Menü wieder
-  If Panel1.CanFocus Then Panel1.SetFocus;
+  If Visible And Panel1.CanFocus Then Panel1.SetFocus;
 End;
 
 Procedure TForm1.OnIdle(Sender: TObject; Var Done: Boolean);
@@ -2263,7 +2401,7 @@ Var
 Begin
   result := false;
   If fProject.ScanFolder And ((fProject.RootFolder = '') Or (Not DirectoryExists(fProject.RootFolder))) Then Begin
-    showmessage('Error, could not find the project folder: ' + fProject.RootFolder);
+    ShowError('Error, could not find the project folder: ' + fProject.RootFolder);
     exit;
   End;
   Missing := 0;
@@ -2366,6 +2504,8 @@ Begin
     FolderScan.free;
     ParserScan.free;
   End;
+  fMissingFiles := Missing;
+  fFailedFiles := ErrorCount;
   fProjectInfo := format('%d units, %d lines, %d methods, ', [length(fFiles), Lines, Methods]);
   If Missing > 0 Then fProjectInfo := fProjectInfo + format('%d files not found, ', [Missing]);
   If Ambiguous > 0 Then fProjectInfo := fProjectInfo + format('%d units share their name with others, ', [Ambiguous]);
@@ -2378,9 +2518,16 @@ Begin
   UpdateAnalyses;
   If ErrorCount > 0 Then Begin
     If ErrorCount > MaxErrors Then Errors := Errors + LineEnding + format('... and %d more', [ErrorCount - MaxErrors]);
-    showmessage('The following files could not be analyzed:' + Errors);
+    ShowError('The following files could not be analyzed:' + Errors);
   End;
   result := true;
+End;
+
+Procedure TForm1.RememberProject(Const aFilename: String);
+Begin
+  If IsReportMode() Then exit; // Die Kommandozeile soll an den Einstellungen nichts ändern
+  IniPropStorage1.WriteString('LastProject', aFilename);
+  AddRecent(aFilename);
 End;
 
 Procedure TForm1.LoadProject(aFilename: String);
@@ -2397,7 +2544,7 @@ Begin
     exit;
   End;
   If Not FileExists(aFilename) Then Begin
-    showmessage('Error, could not find: ' + aFilename);
+    ShowError('Error, could not find: ' + aFilename);
     exit;
   End;
   If lowercase(ExtractFileExt(aFilename)) = '.lpi' Then Begin
@@ -2408,14 +2555,13 @@ Begin
   ini := TIniFile.Create(aFilename);
   If Not ini.SectionExists('General') Then Begin
     ini.free;
-    showmessage('Error, this is neither a FPC Understand project (.fpu), a Lazarus project (.lpi) nor a folder:' + LineEnding + aFilename);
+    ShowError('Error, this is neither a FPC Understand project (.fpu), a Lazarus project (.lpi) nor a folder:' + LineEnding + aFilename);
     exit;
   End;
   ini.free;
   CloseAnalyses;
   HideStartupInfo;
-  IniPropStorage1.WriteString('LastProject', aFilename);
-  AddRecent(aFilename);
+  RememberProject(aFilename);
   fProject.LoadFromFile(aFilename);
   // Laden der der Knoten Informationen
   ini := TIniFile.Create(aFilename);
@@ -2447,8 +2593,7 @@ Begin
   fProject.Name := ExtractFileNameOnly(aFilename);
   fProject.RootFolder := ExtractFilePath(aFilename);
   fProject.LPISource := ExtractFileName(aFilename);
-  IniPropStorage1.WriteString('LastProject', aFilename);
-  AddRecent(aFilename);
+  RememberProject(aFilename);
   HideStartupInfo;
   If Not CalculateProject() Then Begin
     CloseProject;
@@ -2469,8 +2614,7 @@ Begin
   If fProject.Name = '' Then fProject.Name := aFolder; // Ein ganzes Laufwerk
   fProject.RootFolder := aFolder;
   fProject.ScanFolder := true;
-  IniPropStorage1.WriteString('LastProject', aFolder);
-  AddRecent(aFolder);
+  RememberProject(aFolder);
   HideStartupInfo;
   If Not CalculateProject() Then Begin
     CloseProject;
@@ -2504,8 +2648,7 @@ Begin
     fProject.Change(); // Ohne die Knoten ist das Projekt noch nicht komplett gespeichert
     Raise;
   End;
-  IniPropStorage1.WriteString('LastProject', aFilename);
-  AddRecent(aFilename);
+  RememberProject(aFilename);
   UpdateCaption;
   StatusBar1.Panels[0].Text := 'Saved: ' + aFilename;
 End;

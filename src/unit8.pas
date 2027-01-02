@@ -20,25 +20,9 @@ Interface
 
 Uses
   Classes, SysUtils, Forms, Controls, Graphics, Dialogs, Menus, StdCtrls,
-  ExtCtrls, ComCtrls, LCLType, Types, ufpc_understand, ugraphs, ugraphview;
+  ExtCtrls, ComCtrls, LCLType, Types, ufpc_understand, ugraphs, ugraphview, ucallgraph;
 
 Type
-
-  TMethodDeclaration = Record
-    Name: String;
-    lName: String; // =Lowercase(Name);
-    FileName: String;
-    ClassName: String;
-    RelativeFileName: String; // Relativ zum Projektverzeichnis
-    UnitName: String; // Im Projekt eindeutig
-    Line: Integer;
-    FilesInfo: TPoint; // FFiles[x].Methods[y]
-  End;
-
-  TCall = Record
-    Caller: Integer; // Der Aufrufende
-    Calle: Integer; // Der Aufgerufene
-  End;
 
   TMode = (mNone, mMethods, mClasses, mUnits);
 
@@ -159,11 +143,9 @@ Type
     Procedure PopupMenu1Popup(Sender: TObject);
   private
     fMode: TMode;
-    fMethods: Array Of TMethodDeclaration; // Liste Aller Verfügbaren Methoden
-    Calls: Array Of TCall;
+    fMethods: TMethodDeclarations; // Liste Aller Verfügbaren Methoden
+    Calls: TCalls;
     fProject: TProject;
-
-    Function getMethodIndex(Value: String): integer;
 
     Procedure GraphboxDblClick(Sender: TObject);
     Procedure GraphboxViewChanged(Sender: TObject);
@@ -818,27 +800,6 @@ Begin
   sl.free;
 End;
 
-Function TForm8.getMethodIndex(Value: String): integer;
-Var
-  l, r, m: Integer;
-Begin
-  // fMethods ist nach lName sortiert -> Binäre Suche, bei mehrfach gleichen Einträgen wird der 1. zurück gegeben
-  result := -1;
-  value := LowerCase(Value);
-  l := 0;
-  r := high(fMethods);
-  While l <= r Do Begin
-    m := (l + r) Div 2;
-    If CompareStr(fMethods[m].lName, Value) < 0 Then Begin
-      l := m + 1;
-    End
-    Else Begin
-      r := m - 1;
-    End;
-  End;
-  If (l <= high(fMethods)) And (fMethods[l].lName = Value) Then result := l;
-End;
-
 Procedure TForm8.GraphboxDblClick(Sender: TObject);
 Var
   index: integer;
@@ -997,120 +958,12 @@ End;
 
 Procedure TForm8.CreateCallerList(Const FFiles: TProjectFilesInfo;
   Const Project: TProject);
-  Procedure Quick(li, re: integer);
-  Var
-    l, r: Integer;
-    h: TMethodDeclaration;
-    p: String;
-  Begin
-    If Li < Re Then Begin
-      p := fMethods[Trunc((li + re) / 2)].lName; // Auslesen des Pivo Elementes
-      l := Li;
-      r := re;
-      While l < r Do Begin
-        While CompareStr(fMethods[l].lName, p) < 0 Do
-          inc(l);
-        While CompareStr(fMethods[r].lName, p) > 0 Do
-          dec(r);
-        If L <= R Then Begin
-          h := fMethods[l];
-          fMethods[l] := fMethods[r];
-          fMethods[r] := h;
-          inc(l);
-          dec(r);
-        End;
-      End;
-      quick(li, r);
-      quick(l, re);
-    End;
-  End;
-
-Var
-  CallsCnt, MethodsCnt, i, j, l, index, k: integer;
-  found: Boolean;
-  unitfile: String;
 Begin
   If Visible Then SaveNodesPos(); // Beim neu Laden sollen die verschobenen Knoten nicht verloren gehen
   // Der alte Graph zeigt auf die alte Methodenliste und gehört ggf. zu einem anderen Projekt -> der darf nicht mehr gespeichert werden
   GraphBox1.Graph.Clear;
   fProject := Project;
-  // 1. Erstellen einer Liste aller Verfügbarer Funktionen aus Allen Dateien
-  setlength(fMethods, 1024);
-  MethodsCnt := 0;
-  For i := 0 To high(FFiles) Do Begin
-    For j := 0 To high(FFiles[i].Methods) Do Begin
-      fMethods[MethodsCnt].ClassName := FFiles[i].Methods[j].ClassName;
-      fMethods[MethodsCnt].Name := FFiles[i].Methods[j].Name;
-      fMethods[MethodsCnt].lName := lowercase(FFiles[i].Methods[j].Name);
-      fMethods[MethodsCnt].FileName := FFiles[i].Methods[j].Filename;
-      fMethods[MethodsCnt].RelativeFileName := FFiles[i].Filename;
-      fMethods[MethodsCnt].UnitName := FFiles[i].UnitName;
-      fMethods[MethodsCnt].Line := FFiles[i].Methods[j].BeginLineInFile;
-      fMethods[MethodsCnt].FilesInfo := point(i, j);
-      inc(MethodsCnt);
-      If MethodsCnt > high(fMethods) Then Begin
-        setlength(fMethods, high(fMethods) + 1025);
-      End;
-    End;
-  End;
-  // 2. Sortieren der Liste (damit getMethodIndex functioniert)
-  setlength(fMethods, MethodsCnt);
-  Quick(0, MethodsCnt - 1);
-  // 3. Durchgehen aller Identifiers aller Funktionen und schaun ob diese in der Liste aller Funktionen enthalten ist
-  //    \-> ja, dann haben wir ne Kante für den Graphen ;)
-  callsCnt := 0;
-  setlength(Calls, 1024);
-
-  For i := 0 To high(fMethods) Do Begin
-    For k := 0 To FFiles[fMethods[i].FilesInfo.X].Methods[fMethods[i].FilesInfo.Y].IdentifierListCnt - 1 Do Begin
-      l := getMethodIndex(FFiles[fMethods[i].FilesInfo.X].Methods[fMethods[i].FilesInfo.Y].IdentifierList[k]);
-      If l >= 0 Then Begin
-        // Theoretisch will der nun i auf l verlinken
-        index := l;
-        // Aber nicht nur l auch alle nachfolger die den Selben namen haben !
-        While (index <= high(fMethods)) And (fMethods[l].lName = fMethods[index].lName) Do Begin
-          (*
-           Das Problem ist, dass wir hier viel zu viele finden, weil wir ja keine echt Code analyse haben
-           Ruft eine Funktion TXY.Create z.b. inherited create auf -> Dann findet die viel zu viele
-           das muss nun eingeschränkt werden
-           1. Durch die Uses (ist die ziel funktion in einer anderen unit geht das gar nicht -> Raus
-           2. (Zukunft) über die Anzahl der Parameter, denn auch die muss stimmen ;)
-              \-> Die Anzahl der Parameter der Funktionen ist noch einfach zu bestimmen, aber ob ein Identifier eine Nachfolgende Parameterliste hast nicht mehr ganz so einfach ...
-              \=> Beides muss der ufpsparser bereit stellen, sonst geht gar nichts !
-           *)
-          // 1. Prüfen der Uses
-          unitfile := lowercase(fMethods[index].UnitName);
-          found := fMethods[index].FilesInfo.X = fMethods[i].FilesInfo.X; // Alle "eigenen" Funktionen werden ja auf jeden Fall gefunden
-          If Not found Then Begin
-            For j := 0 To high(FFiles[fMethods[i].FilesInfo.X].UsesNames) Do Begin
-              If lowercase(FFiles[fMethods[i].FilesInfo.X].UsesNames[j]) = unitfile Then Begin
-                found := true;
-                break;
-              End;
-            End;
-          End;
-          If Not found Then Begin
-            For j := 0 To high(FFiles[fMethods[i].FilesInfo.X].ImplementationUsesNames) Do Begin
-              If lowercase(FFiles[fMethods[i].FilesInfo.X].ImplementationUsesNames[j]) = unitfile Then Begin
-                found := true;
-                break;
-              End;
-            End;
-          End;
-          If found Then Begin
-            calls[CallsCnt].Caller := i;
-            calls[CallsCnt].Calle := index;
-            inc(CallsCnt);
-            If CallsCnt > high(Calls) Then Begin
-              setlength(Calls, high(Calls) + 1025);
-            End;
-          End;
-          inc(index);
-        End;
-      End;
-    End;
-  End;
-  setlength(Calls, CallsCnt);
+  CalcCalls(FFiles, fMethods, Calls);
   MenuItem22Click(Nil);
 End;
 
