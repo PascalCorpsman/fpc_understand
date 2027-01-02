@@ -97,6 +97,13 @@ object Form1: TForm1
       Caption = 'Charts'
       OnClick = MenuItem46Click
     end
+    object ToolButton18: TToolButton
+      Left = 568
+      Hint = 'Where are the biggest problems in the selected (or all) units, Ctrl+6'
+      Top = 0
+      Caption = 'Risks'
+      OnClick = MenuItem78Click
+    end
     object ToolButton10: TToolButton
       Left = 569
       Height = 28
@@ -568,6 +575,11 @@ object Form1: TForm1
         ShortCut = 16437
         OnClick = MenuItem46Click
       end
+      object MenuItem78: TMenuItem
+        Caption = 'Show risks'
+        ShortCut = 16438
+        OnClick = MenuItem78Click
+      end
     end
     object MenuItem7: TMenuItem
       Caption = 'Edit'
@@ -851,6 +863,10 @@ object Form1: TForm1
     object MenuItem46: TMenuItem
       Caption = 'Show chart statistics'
       OnClick = MenuItem46Click
+    end
+    object MenuItem79: TMenuItem
+      Caption = 'Show risks'
+      OnClick = MenuItem78Click
     end
   end
   object OpenDialog3: TOpenDialog

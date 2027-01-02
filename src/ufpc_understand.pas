@@ -24,15 +24,20 @@ Uses
 Const
   Default_ProjectName = 'New Project';
   Default_CCLevelGood = 10;
-  Default_CCLevelGoodColor = clGreen;
+  Default_CCLevelGoodColor = TColor($0050A04C); // Grün
   Default_CCLevelModerate = 20;
-  Default_CCLevelModerateColor = clYellow;
+  Default_CCLevelModerateColor = TColor($0037C0F2); // Gelb
   Default_CCLevelComplex = 50;
-  Default_CCLevelComplexColor = clMaroon;
-  Default_CCLevelUnstableColor = clred;
+  Default_CCLevelComplexColor = TColor($002C76E8); // Orange
+  Default_CCLevelUnstableColor = TColor($001A1CA8); // Dunkelrot
   Default_BoarderForLargestFunction = 100;
   Default_BoarderForLargestFiles = 500;
   Default_BoarderForAverageMostComplexFiles = 1;
+  Default_RiskMethodLines = 100;
+  Default_RiskUnitLines = 2000;
+  Default_RiskUnitMethods = 100;
+  Default_RiskUsedBy = 10;
+  Default_RiskCommentPercent = 5;
 
 Type
 
@@ -104,11 +109,34 @@ Type
 
   TLineComments = Array Of TLineComment;
 
+  (*
+   * Ab wann etwas als Risiko gilt, die Grenzen für die CC stehen in TCCColors
+   *)
+  TRiskSettings = Record
+    MethodLines: Integer; // Zeilen einer Methode
+    UnitLines: Integer; // Zeilen einer Unit
+    UnitMethods: Integer; // Anzahl der Methoden einer Unit
+    UsedBy: Integer; // Ab so vielen Benutzern ist eine Unit "zentral"
+    CommentPercent: Integer; // Weniger Kommentar ist bei komplexem Code zu wenig
+  End;
+
+  (*
+   * Ein Risiko das der User bewusst hin nimmt
+   *)
+  TAcceptedRisk = Record
+    Id: String; // Siehe TRisk.Id
+    Level: Integer; // Die Stufe die akzeptiert wurde, wird es schlimmer taucht das Risiko wieder auf
+    Reason: String;
+  End;
+
+  TAcceptedRisks = Array Of TAcceptedRisk;
+
   { TProject }
 
   TProject = Class
   private
     fLineComments: TLineComments;
+    fAcceptedRisks: TAcceptedRisks;
 
     fGeneral: TGeneral;
     fFiles: TFiles;
@@ -128,6 +156,7 @@ Type
     Procedure SetScanFolder(AValue: Boolean);
   public
     ChartStatisticSettings: TChartStatisticSettings;
+    RiskSettings: TRiskSettings;
     Property CCColors: TCCColors read fCCColors write SetCCColors;
     (*
      * General
@@ -158,6 +187,10 @@ Type
     Procedure RemoveLineComment(aFilename: String; line: Integer);
     Procedure SetLineComment(aFilename: String; line: Integer; Comment: String);
     Function GetLineComments(): TLineComments;
+
+    Procedure AcceptRisk(Const aId: String; aLevel: Integer; Const aReason: String);
+    Procedure RevokeRisk(Const aId: String);
+    Property AcceptedRisks: TAcceptedRisks read fAcceptedRisks;
 
     Function LoadFromFile(aFilename: String): boolean;
     Procedure SaveToFile(aFilename: String);
@@ -1336,8 +1369,14 @@ Begin
   ChartStatisticSettings.BoarderForLargestFiles := Default_BoarderForLargestFiles;
   ChartStatisticSettings.BoarderForMostComplexFunction := fCCColors.LevelGood;
   ChartStatisticSettings.BoarderForAverageMostComplexFiles := Default_BoarderForAverageMostComplexFiles;
+  RiskSettings.MethodLines := Default_RiskMethodLines;
+  RiskSettings.UnitLines := Default_RiskUnitLines;
+  RiskSettings.UnitMethods := Default_RiskUnitMethods;
+  RiskSettings.UsedBy := Default_RiskUsedBy;
+  RiskSettings.CommentPercent := Default_RiskCommentPercent;
   FSearchPaths := Nil;
   setlength(fLineComments, 0);
+  fAcceptedRisks := Nil;
 End;
 
 Procedure TProject.Assign(Const Source: TProject);
@@ -1348,7 +1387,9 @@ Begin
   FSearchPaths := copy(Source.FSearchPaths);
   fLineComments := copy(Source.fLineComments);
   fCCColors := Source.fCCColors;
+  fAcceptedRisks := copy(Source.fAcceptedRisks);
   ChartStatisticSettings := Source.ChartStatisticSettings;
+  RiskSettings := Source.RiskSettings;
   fFilename := Source.fFilename;
   fChanged := Source.fChanged;
 End;
@@ -1393,6 +1434,33 @@ Begin
   For i := 0 To high(Result) Do Begin
     result[i] := fLineComments[i];
   End;
+End;
+
+Procedure TProject.RevokeRisk(Const aId: String);
+Var
+  i, j: Integer;
+Begin
+  For i := 0 To high(fAcceptedRisks) Do Begin
+    If fAcceptedRisks[i].Id = aId Then Begin
+      For j := i To high(fAcceptedRisks) - 1 Do Begin
+        fAcceptedRisks[j] := fAcceptedRisks[j + 1];
+      End;
+      setlength(fAcceptedRisks, high(fAcceptedRisks));
+      fChanged := true;
+      exit;
+    End;
+  End;
+End;
+
+Procedure TProject.AcceptRisk(Const aId: String; aLevel: Integer;
+  Const aReason: String);
+Begin
+  RevokeRisk(aId);
+  setlength(fAcceptedRisks, length(fAcceptedRisks) + 1);
+  fAcceptedRisks[high(fAcceptedRisks)].Id := aId;
+  fAcceptedRisks[high(fAcceptedRisks)].Level := aLevel;
+  fAcceptedRisks[high(fAcceptedRisks)].Reason := aReason;
+  fChanged := true;
 End;
 
 Procedure TProject.SetName(AValue: String);
@@ -1516,6 +1584,28 @@ Begin
   ChartStatisticSettings.BoarderForMostComplexFunction := ini.ReadInteger('ChartStatistiks', 'BoarderForMostComplexFunction', ChartStatisticSettings.BoarderForMostComplexFunction);
   ChartStatisticSettings.BoarderForAverageMostComplexFiles := ini.ReadInteger('ChartStatistiks', 'BoarderForAverageMostComplexFiles', ChartStatisticSettings.BoarderForAverageMostComplexFiles);
 
+  // Bis Version 0.36 waren die Farben nicht nach Risiko geordnet, wer sie nie geändert hat bekommt die neuen
+  If (fCCColors.ColorGood = clGreen) And (fCCColors.ColorModerate = clYellow) And
+    (fCCColors.ColorComplex = clMaroon) And (fCCColors.ColorUnstable = clRed) Then Begin
+    fCCColors.ColorGood := Default_CCLevelGoodColor;
+    fCCColors.ColorModerate := Default_CCLevelModerateColor;
+    fCCColors.ColorComplex := Default_CCLevelComplexColor;
+    fCCColors.ColorUnstable := Default_CCLevelUnstableColor;
+  End;
+
+  // Risks
+  RiskSettings.MethodLines := ini.ReadInteger('Risks', 'MethodLines', RiskSettings.MethodLines);
+  RiskSettings.UnitLines := ini.ReadInteger('Risks', 'UnitLines', RiskSettings.UnitLines);
+  RiskSettings.UnitMethods := ini.ReadInteger('Risks', 'UnitMethods', RiskSettings.UnitMethods);
+  RiskSettings.UsedBy := ini.ReadInteger('Risks', 'UsedBy', RiskSettings.UsedBy);
+  RiskSettings.CommentPercent := ini.ReadInteger('Risks', 'CommentPercent', RiskSettings.CommentPercent);
+  setlength(fAcceptedRisks, max(0, ini.ReadInteger('Risks', 'AcceptedCount', 0)));
+  For i := 0 To high(fAcceptedRisks) Do Begin
+    fAcceptedRisks[i].Id := DeSerialize(ini.ReadString('Risks', 'Accepted' + inttostr(i) + 'Id', ''));
+    fAcceptedRisks[i].Level := ini.ReadInteger('Risks', 'Accepted' + inttostr(i) + 'Level', 0);
+    fAcceptedRisks[i].Reason := DeSerialize(ini.ReadString('Risks', 'Accepted' + inttostr(i) + 'Reason', ''));
+  End;
+
   // Files
   OSstring := GetOSIdentiferString();
   fFiles.RootFolder := ini.ReadString('Files', 'RootFolder' + OSstring, '');
@@ -1601,6 +1691,19 @@ Begin
   ini.WriteInteger('ChartStatistiks', 'BoarderForLargestFiles', ChartStatisticSettings.BoarderForLargestFiles);
   ini.WriteInteger('ChartStatistiks', 'BoarderForMostComplexFunction', ChartStatisticSettings.BoarderForMostComplexFunction);
   ini.WriteInteger('ChartStatistiks', 'BoarderForAverageMostComplexFiles', ChartStatisticSettings.BoarderForAverageMostComplexFiles);
+  // Risks
+  ini.EraseSection('Risks');
+  ini.WriteInteger('Risks', 'MethodLines', RiskSettings.MethodLines);
+  ini.WriteInteger('Risks', 'UnitLines', RiskSettings.UnitLines);
+  ini.WriteInteger('Risks', 'UnitMethods', RiskSettings.UnitMethods);
+  ini.WriteInteger('Risks', 'UsedBy', RiskSettings.UsedBy);
+  ini.WriteInteger('Risks', 'CommentPercent', RiskSettings.CommentPercent);
+  ini.WriteInteger('Risks', 'AcceptedCount', length(fAcceptedRisks));
+  For i := 0 To high(fAcceptedRisks) Do Begin
+    ini.WriteString('Risks', 'Accepted' + inttostr(i) + 'Id', Serialize(fAcceptedRisks[i].Id));
+    ini.WriteInteger('Risks', 'Accepted' + inttostr(i) + 'Level', fAcceptedRisks[i].Level);
+    ini.WriteString('Risks', 'Accepted' + inttostr(i) + 'Reason', Serialize(fAcceptedRisks[i].Reason));
+  End;
   // Files
   // Retten der OS-Root folders
   RootLinux := ini.ReadString('Files', 'RootFolderLinux', '');

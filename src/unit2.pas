@@ -51,6 +51,11 @@ Type
     Edit6: TEdit;
     Edit7: TEdit;
     Edit8: TEdit;
+    Edit9: TEdit;
+    Edit10: TEdit;
+    Edit11: TEdit;
+    Edit12: TEdit;
+    Edit13: TEdit;
     GroupBox1: TGroupBox;
     Label1: TLabel;
     Label10: TLabel;
@@ -63,6 +68,12 @@ Type
     Label17: TLabel;
     Label18: TLabel;
     Label19: TLabel;
+    Label20: TLabel;
+    Label21: TLabel;
+    Label22: TLabel;
+    Label23: TLabel;
+    Label24: TLabel;
+    Label25: TLabel;
     Label2: TLabel;
     Label3: TLabel;
     Label4: TLabel;
@@ -83,6 +94,7 @@ Type
     TabSheet1: TTabSheet;
     TabSheet2: TTabSheet;
     TabSheet3: TTabSheet;
+    TabSheet4: TTabSheet;
     Procedure Button10Click(Sender: TObject);
     Procedure Button11Click(Sender: TObject);
     Procedure Button1Click(Sender: TObject);
@@ -692,6 +704,12 @@ Begin
   edit6.Text := inttostr(aProject.ChartStatisticSettings.BoarderForLargestFiles);
   edit7.Text := inttostr(aProject.ChartStatisticSettings.BoarderForMostComplexFunction);
   edit8.Text := inttostr(aProject.ChartStatisticSettings.BoarderForAverageMostComplexFiles);
+  // Risks
+  edit9.Text := inttostr(aProject.RiskSettings.MethodLines);
+  edit10.Text := inttostr(aProject.RiskSettings.UnitLines);
+  edit11.Text := inttostr(aProject.RiskSettings.UnitMethods);
+  edit12.Text := inttostr(aProject.RiskSettings.UsedBy);
+  edit13.Text := inttostr(aProject.RiskSettings.CommentPercent);
 
   // Relativ zu intern "Absolut"
   fDisabled := Nil;
@@ -725,6 +743,13 @@ Begin
   aProject.ChartStatisticSettings.BoarderForLargestFunction := strtointdef(edit5.Text, Default_BoarderForLargestFunction);
   aProject.ChartStatisticSettings.BoarderForLargestFiles := strtointdef(edit6.Text, Default_BoarderForLargestFiles);
   aProject.ChartStatisticSettings.BoarderForAverageMostComplexFiles := strtointdef(edit8.Text, Default_BoarderForAverageMostComplexFiles);
+
+  // Risks
+  aProject.RiskSettings.MethodLines := strtointdef(edit9.Text, Default_RiskMethodLines);
+  aProject.RiskSettings.UnitLines := strtointdef(edit10.Text, Default_RiskUnitLines);
+  aProject.RiskSettings.UnitMethods := strtointdef(edit11.Text, Default_RiskUnitMethods);
+  aProject.RiskSettings.UsedBy := strtointdef(edit12.Text, Default_RiskUsedBy);
+  aProject.RiskSettings.CommentPercent := strtointdef(edit13.Text, Default_RiskCommentPercent);
 
   // Files
   aProject.RootFolder := label6.Caption;

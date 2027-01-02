@@ -26,7 +26,7 @@ Uses
   Interfaces, // this includes the LCL widgetset
   Forms, tachartlazaruspkg, Unit1, Unit2, Unit3, Unit4, Unit5, Unit6, Unit7,
   Unit8, Unit9, Unit10, Unit11, Unit12, unit13,
-  Unit14;
+  Unit14, Unit15;
 
 {$R *.res}
 
@@ -48,6 +48,7 @@ Begin
   Application.CreateForm(TForm12, Form12);
   Application.CreateForm(TForm13, Form13);
   Application.CreateForm(TForm14, Form14);
+  Application.CreateForm(TForm15, Form15);
   Application.Run;
 End.
 

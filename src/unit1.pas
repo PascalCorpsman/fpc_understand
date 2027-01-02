@@ -102,6 +102,7 @@
 (*                           and allow to cancel                              *)
 (*                      FIX: Units with the same name got merged to one node  *)
 (*                      FIX: "ScrollBar property out of range" on Linux       *)
+(*               0.37 - ADD: List of risks                                    *)
 (*                                                                            *)
 (* Known Bugs  : none                                                         *)
 (*                                                                            *)
@@ -130,14 +131,14 @@ Uses
   ufpcparser, Types;
 
 Const
-  Version = '0.36';
+  Version = '0.37';
   MaxRecentProjects = 8;
 
 Type
 
   TLoadLastProject = (llAsk, llAlways, llNever); // Was beim Programmstart mit dem letzten Projekt passiert
 
-  TAnalysis = (aStatistics, aClasses, aComplexity, aCallgraph, aCharts);
+  TAnalysis = (aStatistics, aClasses, aComplexity, aCallgraph, aCharts, aRisks);
 
   { TForm1 }
 
@@ -233,6 +234,8 @@ Type
     MenuItem75: TMenuItem;
     MenuItem76: TMenuItem;
     MenuItem77: TMenuItem;
+    MenuItem78: TMenuItem;
+    MenuItem79: TMenuItem;
     MenuItem8: TMenuItem;
     MenuItem9: TMenuItem;
     OpenDialog1: TOpenDialog;
@@ -281,6 +284,7 @@ Type
     ToolButton15: TToolButton;
     ToolButton16: TToolButton;
     ToolButton17: TToolButton;
+    ToolButton18: TToolButton;
     ToolButton2: TToolButton;
     ToolButton3: TToolButton;
     ToolButton4: TToolButton;
@@ -361,6 +365,7 @@ Type
     Procedure MenuItem72Click(Sender: TObject);
     Procedure MenuItem73Click(Sender: TObject);
     Procedure MenuItem75Click(Sender: TObject);
+    Procedure MenuItem78Click(Sender: TObject);
     Procedure MenuItem8Click(Sender: TObject);
     Procedure MenuItem9Click(Sender: TObject);
     Procedure PopupMenu1Popup(Sender: TObject);
@@ -458,6 +463,7 @@ Uses LCLIntf, LCLType, IniFiles, Math, StrUtils, LazFileUtils
   // , Unit12 // AddSearchpath
   , unit13 // Code Window
   , Unit14 // Progress
+  , Unit15 // Risks
   , uformtools
   , uprojectscan
   ;
@@ -1419,6 +1425,12 @@ Begin
   Else SetLoadLastProject(llAsk);
 End;
 
+Procedure TForm1.MenuItem78Click(Sender: TObject);
+Begin
+  // Show risks
+  ShowAnalysis(aRisks);
+End;
+
 Procedure TForm1.MenuItem8Click(Sender: TObject);
 Var
   Backup: TProject;
@@ -2138,12 +2150,13 @@ Begin
     aComplexity: result := Form5;
     aCallgraph: result := Form8;
     aCharts: result := Form11;
+    aRisks: result := Form15;
   End;
 End;
 
 Function TForm1.LoadAnalysis(aAnalysis: TAnalysis): Boolean;
 Const
-  Titles: Array[TAnalysis] Of String = ('Code statistics', 'Class hierarchy', 'Cyclomatic complexity', 'Callgraph (beta)', 'Chart statistics');
+  Titles: Array[TAnalysis] Of String = ('Code statistics', 'Class hierarchy', 'Cyclomatic complexity', 'Callgraph (beta)', 'Chart statistics', 'Risks');
 Var
   List: TProjectFilesInfo;
   i, j: Integer;
@@ -2179,6 +2192,7 @@ Begin
     aComplexity: Form5.LoadFunctions(List, fProject);
     aCallgraph: Form8.CreateCallerList(List, fProject);
     aCharts: Form11.InitCharts(List, fProject);
+    aRisks: Form15.LoadRisks(fFiles, List, fProject);
   End;
   AnalysisForm(aAnalysis).Caption := Titles[aAnalysis] + ': ' + s;
   If aAnalysis = aStatistics Then Form6.Caption := 'Code statistics per unit: ' + s;
