@@ -501,7 +501,8 @@ Begin
   GraphBox1.OnGetNodeStripe := @GraphboxGetNodeStripe;
   GraphBox1.PopupMenu := PopupMenu1;
   GraphBox1.AddLegend(clBlack, 'uses in interface');
-  GraphBox1.AddLegend(clRed, 'uses in implementation');
+  GraphBox1.AddLegend(ColorImplementationUse, 'uses in implementation', true);
+  GraphBox1.DashedEdgeColor := ColorImplementationUse;
   GraphBox1.LegendUses := 'used by the selected unit';
   GraphBox1.LegendUsedBy := 'uses the selected unit';
   GraphBox1.EmptyText := EmptyGraphText;
@@ -1190,16 +1191,10 @@ Begin
 End;
 
 Procedure TForm1.MenuItem43Click(Sender: TObject);
-Var
-  png: TPortableNetworkGraphic;
 Begin
   // Export as image
-  SaveDialog2.FileName := fProject.Name + '.png';
-  If SaveDialog2.Execute Then Begin
-    png := GraphBox1.RenderToPNG;
-    png.SaveToFile(SaveDialog2.FileName);
-    png.free;
-  End;
+  SaveDialog2.FileName := fProject.Name + '.svg';
+  If SaveDialog2.Execute Then GraphBox1.SaveToImage(SaveDialog2.FileName);
 End;
 
 Procedure TForm1.MenuItem4Click(Sender: TObject);
@@ -1496,7 +1491,7 @@ Begin
     End;
     For j := 0 To high(fFiles[i].ImplementationUsesNames) Do Begin
       ei := GraphBox1.Graph.AddNode(fFiles[i].ImplementationUsesNames[j], fFiles[i].ImplementationUsesNames[j]);
-      GraphBox1.Graph.AddEdge(si, ei, clred, Nil, true);
+      GraphBox1.Graph.AddEdge(si, ei, ColorImplementationUse, Nil, true);
     End;
   End;
   // 3. Alle die nicht erneut hinzugefügt wurden fliegen wieder raus

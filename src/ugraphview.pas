@@ -19,7 +19,8 @@ Unit ugraphview;
 Interface
 
 Uses
-  Classes, SysUtils, Controls, Graphics, StdCtrls, Forms, Types, ugraphs;
+  Classes, SysUtils, Controls, Graphics, StdCtrls, Forms, Types, ugraphs,
+  udrawing;
 
 Const
   Grid_step = 8;
@@ -29,6 +30,7 @@ Const
   ColorUses = TColor($00C86414); // Kanten die von einem Selektierten Knoten weg gehen
   ColorUsedBy = TColor($000078E6); // Kanten die auf einen Selektierten Knoten zeigen
   ColorCycle = TColor($002020C0); // Kanten die Teil eines Zyklus sind
+  ColorImplementationUse = TColor($00202020); // Kanten die es nur in der Implementation gibt
   ColorExternal = TColor($00E8E8E8); // Knoten die nicht zum Projekt gehören
 
 Type
@@ -38,11 +40,12 @@ Type
 
   TMouseMode = (mmNone, mmClick, mmDragNodes, mmRectangle, mmPan);
 
-  TBezier = Array[0..3] Of TPoint;
+  TBezier = Array[0..3] Of TDrawPoint;
 
   TLegendEntry = Record
     Color: TColor;
     Text: String;
+    Dashed: Boolean;
   End;
 
   { TGraphView }
@@ -69,7 +72,9 @@ Type
       Width: Integer;
     End;
     fRects: Array Of TRect; // Die Knoten in Welt Koordinaten
+    fRectsValid: Boolean; // True, dann darf UpdateRects nichts ändern
     fNodeHeight: Integer;
+    fFontSize: Integer; // Siehe FontSize, 0 = noch nicht bekannt
     fIndirect: Array Of Array Of Boolean; // [Knoten, Kante] = True, wenn die Kante nur eine "Abkürzung" ist, siehe HideIndirectEdges
     fIndirectHash: Cardinal;
     fLegend: Array Of TLegendEntry;
@@ -86,6 +91,7 @@ Type
     fUpdatingScrollBars: Boolean;
     fShowHiddenNodes: Boolean;
     fHideIndirectEdges: Boolean;
+    fPaintTime: Int64; // Dauer des letzten geglätteten Zeichnens in ms
 
     Procedure SetHideIndirectEdges(AValue: Boolean);
     Procedure SetHorzScrollBar(AValue: TScrollBar);
@@ -96,11 +102,14 @@ Type
     Procedure UpdateRects;
     Procedure UpdateIndirectEdges;
     Function NodeShown(Index: Integer): Boolean;
-    Function EdgeCurve(StartNode, EndNode: Integer; aZoom: Double; Const aOffset: TPoint): TBezier;
-    Procedure DrawEdge(Const aCanvas: TCanvas; Const Curve: TBezier; aColor: TColor; aWidth: integer; aZoom: Double);
-    Procedure DrawNode(Const aCanvas: TCanvas; Index: Integer; aZoom: Double; Const aOffset: TPoint; aFaded: Boolean);
-    Procedure DrawGraph(Const aCanvas: TCanvas; aZoom: Double; Const aOffset: TPoint; Const ClipRect: TRect);
-    Procedure DrawLegend;
+    Function EdgeCurve(StartNode, EndNode: Integer): TBezier; // In Welt Koordinaten
+    Procedure DrawEdge(Const aDrawing: TDrawing; Const Curve: TBezier; aColor: TColor; aWidth: integer; aDashed: Boolean; aZoom: Double);
+    Procedure DrawNode(Const aDrawing: TDrawing; Index: Integer; aZoom: Double; aFaded, aSelected: Boolean);
+    Procedure DrawGraph(Const aDrawing: TDrawing; aZoom: Double; Const ClipRect: TRect; aUseSelection: Boolean); // aZoom = Der Zoom mit dem die Zeichnung angezeigt werden soll
+    Procedure DrawLegend(Const aDrawing: TDrawing; x, aBottom: Integer; aUseSelection: Boolean);
+    Function LegendLineHeight: Integer;
+    Function LegendWidth: Integer;
+    Function FontSize: Integer;
     Function LegendHeight: Integer;
 
     Function GraphBounds(OnlyVisible: Boolean): TRect; // In Welt Koordinaten, Leer wenn es keine Knoten gibt
@@ -119,6 +128,7 @@ Type
     EmptyText: String; // Wird angezeigt, wenn es keine Knoten gibt
     LegendStripes: String; // Beschriftung der Legende für die Farbstreifen
     LegendUses, LegendUsedBy: String; // Beschriftung der Legende für die Kanten der Selektierten Knoten
+    DashedEdgeColor: TColor; // Kanten mit dieser Farbe werden gestrichelt, clNone = keine
 
     OnNodesMoved: TNotifyEvent; // Der User hat Knoten verschoben
     OnSelectionChanged: TNotifyEvent;
@@ -135,7 +145,7 @@ Type
     Constructor Create(AOwner: TComponent); override;
     Destructor Destroy; override;
 
-    Procedure AddLegend(aColor: TColor; aText: String);
+    Procedure AddLegend(aColor: TColor; aText: String; aDashed: Boolean = false);
     Procedure SetLegendStripeColors(Const aColors: Array Of TColor);
 
     // Ausschnitt
@@ -163,7 +173,12 @@ Type
     Procedure SeparateNodes(Const Nodes: TIntegerDynArray); // Wie ArrangeBelow, aber nur wenn die Knoten andere verdecken
     Procedure AlignToGrid;
 
-    Function RenderToPNG: TPortableNetworkGraphic; // Der gesamte Graph als Bild
+    (*
+     * Der gesamte Graph mit Legende, das Ergebnis muss vom Aufrufer wieder frei gegeben werden
+     * aUseSelection = true, dann ist die Selektion wie auf dem Bildschirm hervorgehoben
+     *)
+    Function RenderToDrawing(aUseSelection: Boolean): TDrawing;
+    Procedure SaveToImage(Const aFilename: String); // .svg oder .png
   End;
 
   (*
@@ -185,6 +200,7 @@ Const
   NodeBorderY = 5;
   StripeWidth = 4;
   GraphBorder = 24; // Platz um den Graphen herum
+  SlowPaint = 60; // Dauert das Zeichnen länger (ms), dann wird beim Verschieben nicht geglättet
   GapX = 20; // Abstand der Knoten beim Anordnen
   GapY = 44;
 
@@ -234,6 +250,9 @@ Begin
   fHideIndirectEdges := false;
   Grid := true;
   ShowHint := true;
+  DashedEdgeColor := clNone;
+  fPaintTime := 0;
+  fFontSize := 0;
 End;
 
 Destructor TGraphView.Destroy;
@@ -242,11 +261,12 @@ Begin
   Inherited Destroy;
 End;
 
-Procedure TGraphView.AddLegend(aColor: TColor; aText: String);
+Procedure TGraphView.AddLegend(aColor: TColor; aText: String; aDashed: Boolean);
 Begin
   setlength(fLegend, length(fLegend) + 1);
   fLegend[high(fLegend)].Color := aColor;
   fLegend[high(fLegend)].Text := aText;
+  fLegend[high(fLegend)].Dashed := aDashed;
 End;
 
 Procedure TGraphView.SetLegendStripeColors(Const aColors: Array Of TColor);
@@ -300,6 +320,7 @@ Var
   i, h: Integer;
   n: TNode;
 Begin
+  If fRectsValid Then exit;
   // Da die Knoten jederzeit von außen geändert werden können wird das immer neu berechnet, teuer sind nur die Texte
   fMeasure.Canvas.Font.Assign(Font);
   h := fMeasure.Canvas.TextHeight('Ag');
@@ -391,12 +412,10 @@ Begin
   End;
 End;
 
-Function TGraphView.EdgeCurve(StartNode, EndNode: Integer; aZoom: Double;
-  Const aOffset: TPoint): TBezier;
+Function TGraphView.EdgeCurve(StartNode, EndNode: Integer): TBezier;
 Var
   s, e: TRect;
   sx, ex, d, w: integer;
-  i: Integer;
 Begin
   s := fRects[StartNode];
   e := fRects[EndNode];
@@ -404,10 +423,10 @@ Begin
   ex := (e.Left + e.Right) Div 2;
   If StartNode = EndNode Then Begin
     // Zeigt auf sich selbst -> Bogen rechts vom Knoten
-    result[0] := point(s.Right, s.Top + fNodeHeight Div 4);
-    result[1] := point(s.Right + 28, s.Top - fNodeHeight Div 2);
-    result[2] := point(s.Right + 28, s.Bottom + fNodeHeight Div 2);
-    result[3] := point(s.Right, s.Bottom - fNodeHeight Div 4);
+    result[0] := DrawPoint(s.Right, s.Top + fNodeHeight Div 4);
+    result[1] := DrawPoint(s.Right + 28, s.Top - fNodeHeight Div 2);
+    result[2] := DrawPoint(s.Right + 28, s.Bottom + fNodeHeight Div 2);
+    result[3] := DrawPoint(s.Right, s.Bottom - fNodeHeight Div 4);
   End
   Else If e.Top >= s.Bottom + 4 Then Begin
     // Ziel liegt unterhalb
@@ -416,20 +435,20 @@ Begin
     w := (e.Right - e.Left) Div 3;
     ex := ex + EnsureRange((sx - ex) Div 6, -w, w);
     d := max(12, (e.Top - s.Bottom) Div 2);
-    result[0] := point(sx, s.Bottom);
-    result[1] := point(sx, s.Bottom + d);
-    result[2] := point(ex, e.Top - d);
-    result[3] := point(ex, e.Top);
+    result[0] := DrawPoint(sx, s.Bottom);
+    result[1] := DrawPoint(sx, s.Bottom + d);
+    result[2] := DrawPoint(ex, e.Top - d);
+    result[3] := DrawPoint(ex, e.Top);
   End
   Else If e.Bottom <= s.Top - 4 Then Begin
     // Ziel liegt oberhalb, etwas nach Rechts versetzt, damit a -> b nicht auf b -> a liegt
     sx := sx + (s.Right - s.Left) Div 4;
     ex := ex + (e.Right - e.Left) Div 4;
     d := max(12, (s.Top - e.Bottom) Div 2);
-    result[0] := point(sx, s.Top);
-    result[1] := point(sx, s.Top - d);
-    result[2] := point(ex, e.Bottom + d);
-    result[3] := point(ex, e.Bottom);
+    result[0] := DrawPoint(sx, s.Top);
+    result[1] := DrawPoint(sx, s.Top - d);
+    result[2] := DrawPoint(ex, e.Bottom + d);
+    result[3] := DrawPoint(ex, e.Bottom);
   End
   Else Begin
     // Beide in der selben Zeile -> Bogen unten herum, sonst geht die Kante durch die Knoten dazwischen
@@ -442,113 +461,91 @@ Begin
       sx := sx - (s.Right - s.Left) Div 4;
       ex := ex + (e.Right - e.Left) Div 4;
     End;
-    result[0] := point(sx, s.Bottom);
-    result[1] := point(sx, max(s.Bottom, e.Bottom) + d);
-    result[2] := point(ex, max(s.Bottom, e.Bottom) + d);
-    result[3] := point(ex, e.Bottom);
-  End;
-  For i := 0 To 3 Do Begin
-    result[i] := point(round(result[i].x * aZoom) - aOffset.x, round(result[i].y * aZoom) - aOffset.y);
+    result[0] := DrawPoint(sx, s.Bottom);
+    result[1] := DrawPoint(sx, max(s.Bottom, e.Bottom) + d);
+    result[2] := DrawPoint(ex, max(s.Bottom, e.Bottom) + d);
+    result[3] := DrawPoint(ex, e.Bottom);
   End;
 End;
 
-Procedure TGraphView.DrawEdge(Const aCanvas: TCanvas; Const Curve: TBezier;
-  aColor: TColor; aWidth: integer; aZoom: Double);
+Procedure TGraphView.DrawEdge(Const aDrawing: TDrawing; Const Curve: TBezier;
+  aColor: TColor; aWidth: integer; aDashed: Boolean; aZoom: Double);
 Var
   dx, dy, l, size: Double;
-  p: Array[0..2] Of TPoint;
+  p: TDrawPoint;
 Begin
-  aCanvas.Pen.Style := psSolid;
-  aCanvas.Pen.Color := aColor;
-  aCanvas.Pen.Width := aWidth;
-  aCanvas.PolyBezier(Curve, false, true);
   // Pfeilspitze
   dx := Curve[3].x - Curve[2].x;
   dy := Curve[3].y - Curve[2].y;
   l := sqrt(dx * dx + dy * dy);
-  If l < 1 Then exit;
-  dx := dx / l;
-  dy := dy / l;
-  size := EnsureRange(8 * aZoom, 4, 14);
-  p[0] := Curve[3];
-  p[1] := point(round(Curve[3].x - dx * size - dy * size * 0.45), round(Curve[3].y - dy * size + dx * size * 0.45));
-  p[2] := point(round(Curve[3].x - dx * size + dy * size * 0.45), round(Curve[3].y - dy * size - dx * size * 0.45));
-  aCanvas.Brush.Style := bsSolid;
-  aCanvas.Brush.Color := aColor;
-  aCanvas.Pen.Width := 1;
-  aCanvas.Polygon(p);
+  p := Curve[3];
+  size := 0;
+  If l >= 1 Then Begin
+    dx := dx / l;
+    dy := dy / l;
+    size := EnsureRange(8 * aZoom, 4, 14) / aZoom; // Auch bei kleinem Zoom noch zu erkennen
+    p := DrawPoint(Curve[3].x - dx * size * 0.8, Curve[3].y - dy * size * 0.8); // Die Linie endet in der Pfeilspitze, sonst wird diese stumpf
+  End;
+  aDrawing.Curve(Curve[0], Curve[1], Curve[2], p, aColor, aWidth / aZoom, aDashed);
+  If size = 0 Then exit;
+  aDrawing.Polygon([Curve[3],
+    DrawPoint(Curve[3].x - dx * size - dy * size * 0.45, Curve[3].y - dy * size + dx * size * 0.45),
+      DrawPoint(Curve[3].x - dx * size + dy * size * 0.45, Curve[3].y - dy * size - dx * size * 0.45)], aColor);
 End;
 
-Procedure TGraphView.DrawNode(Const aCanvas: TCanvas; Index: Integer;
-  aZoom: Double; Const aOffset: TPoint; aFaded: Boolean);
+Procedure TGraphView.DrawNode(Const aDrawing: TDrawing; Index: Integer;
+  aZoom: Double; aFaded, aSelected: Boolean);
 Var
   n: TNode;
   r: TRect;
-  c: TColor;
-  s: TSize;
-  Style: TTextStyle;
+  c, aFill, aFrame, aText: TColor;
+  w: Integer;
 Begin
   n := Graph.Node[Index];
   r := fRects[Index];
-  r := rect(
-    round(r.Left * aZoom) - aOffset.x, round(r.Top * aZoom) - aOffset.y,
-    round(r.Right * aZoom) - aOffset.x, round(r.Bottom * aZoom) - aOffset.y);
-  aCanvas.Brush.Style := bsSolid;
-  aCanvas.Brush.Color := n.Color;
-  aCanvas.Font.Color := clBlack;
-  aCanvas.Pen.Style := psSolid;
-  aCanvas.Pen.Width := 1;
-  aCanvas.Pen.Color := $00606060;
+  aFill := n.Color;
+  aFrame := $00808080;
+  aText := ColorText;
+  w := 1;
   If n.Marked Then Begin
-    aCanvas.Brush.Color := $0090F090;
-    aCanvas.Pen.Color := $00207020;
+    aFill := $0090F090;
+    aFrame := $00207020;
   End;
   If Not n.Visible Then Begin // Nur Umriss
-    aCanvas.Brush.Color := clWhite;
-    aCanvas.Pen.Style := psDot;
-    aCanvas.Pen.Color := clGray;
-    aCanvas.Font.Color := clGray;
+    aFill := clWhite;
+    aFrame := $00D0D0D0;
+    aText := clGray;
   End
   Else If aFaded Then Begin
-    aCanvas.Brush.Color := BlendColors(aCanvas.Brush.Color, clWhite, 60);
-    aCanvas.Pen.Color := $00C8C8C8;
-    aCanvas.Font.Color := $00A0A0A0;
+    aFill := BlendColors(aFill, clWhite, 60);
+    aFrame := $00D8D8D8;
+    aText := $00A0A0A0;
   End;
-  If n.Selected Then Begin
-    If Not n.Marked Then aCanvas.Brush.Color := $00FFEBD6;
-    aCanvas.Pen.Style := psSolid;
-    aCanvas.Pen.Color := ColorUses;
-    aCanvas.Pen.Width := 2;
+  If aSelected Then Begin
+    If Not n.Marked Then aFill := $00FFEBD6;
+    aFrame := ColorUses;
+    w := 2;
   End;
-  aCanvas.RoundRect(r, max(2, round(8 * aZoom)), max(2, round(8 * aZoom)));
+  aDrawing.Rect(r.Left, r.Top, r.Right, r.Bottom, aFill, aFrame, w / aZoom, 4);
   // Der Farbstreifen
   If assigned(OnGetNodeStripe) And n.Visible Then Begin
     c := OnGetNodeStripe(self, Index);
     If c <> clNone Then Begin
       If aFaded Then c := BlendColors(c, clWhite, 60);
-      aCanvas.Brush.Color := c;
-      aCanvas.FillRect(rect(r.Left + 2, r.Top + 2 + round(2 * aZoom), r.Left + 2 + max(2, round(StripeWidth * aZoom)), r.Bottom - 2 - round(2 * aZoom)));
+      aDrawing.Rect(r.Left + 3, r.Top + 4, r.Left + 3 + StripeWidth, r.Bottom - 4, c, clNone, 1, 1.5);
     End;
   End;
-  If abs(aCanvas.Font.Height) >= 4 Then Begin // Kleiner kann man das eh nicht mehr lesen
-    s := aCanvas.TextExtent(n.Caption);
-    Style := aCanvas.TextStyle;
-    Style.Opaque := false;
-    Style.Clipping := true;
-    Style.SingleLine := true;
-    aCanvas.Brush.Style := bsClear;
-    aCanvas.TextRect(r, max(r.Left + 1, (r.Left + r.Right - s.cx) Div 2), (r.Top + r.Bottom - s.cy) Div 2, n.Caption, Style);
-  End;
+  aDrawing.Text((r.Left + r.Right) / 2, (r.Top + r.Bottom) / 2, n.Caption, FontSize, aText, daCenter);
 End;
 
-Procedure TGraphView.DrawGraph(Const aCanvas: TCanvas; aZoom: Double;
-  Const aOffset: TPoint; Const ClipRect: TRect);
+Procedure TGraphView.DrawGraph(Const aDrawing: TDrawing; aZoom: Double;
+  Const ClipRect: TRect; aUseSelection: Boolean);
 Type
   TEdgeKind = (ekNormal, ekCycle, ekUsedBy, ekUses);
 Var
   Nodes: Array Of TNode;
   Related: Array Of Boolean;
-  HasSelection: Boolean;
+  HasSelection, Dashed: Boolean;
 
   Function Kind(Const aEdge: TEdge; aStart: Integer): TEdgeKind;
   Begin
@@ -567,18 +564,15 @@ Var
   End;
 
 Var
-  i, j, e, fh: Integer;
+  i, j, e: Integer;
   k, aKind: TEdgeKind;
   c: TColor;
   Curve: TBezier;
-  bounds, dummy, nr: TRect;
+  bounds, dummy: TRect;
 Begin
   UpdateRects;
   If fHideIndirectEdges Then UpdateIndirectEdges;
   dummy := rect(0, 0, 0, 0);
-  aCanvas.Brush.Style := bsSolid;
-  aCanvas.Brush.Color := clWhite;
-  aCanvas.FillRect(ClipRect);
   If Graph.NodeCount = 0 Then exit;
 
   Nodes := Nil;
@@ -588,6 +582,7 @@ Begin
   HasSelection := false;
   For i := 0 To high(Nodes) Do Begin
     Nodes[i] := Graph.Node[i];
+    If Not aUseSelection Then Nodes[i].Selected := false;
     Related[i] := false;
     If Nodes[i].Selected And Nodes[i].Visible Then HasSelection := true;
   End;
@@ -608,20 +603,21 @@ Begin
         Else If fHideIndirectEdges And fIndirect[i, j] Then Begin
           Continue;
         End;
-        Curve := EdgeCurve(i, e, aZoom, aOffset);
+        Curve := EdgeCurve(i, e);
         // Eine Bezierkurve verläßt nie die Hülle ihrer 4 Punkte
-        bounds.Left := min(min(Curve[0].x, Curve[1].x), min(Curve[2].x, Curve[3].x)) - 8;
-        bounds.Right := max(max(Curve[0].x, Curve[1].x), max(Curve[2].x, Curve[3].x)) + 8;
-        bounds.Top := min(min(Curve[0].y, Curve[1].y), min(Curve[2].y, Curve[3].y)) - 8;
-        bounds.Bottom := max(max(Curve[0].y, Curve[1].y), max(Curve[2].y, Curve[3].y)) + 8;
+        bounds.Left := round(min(min(Curve[0].x, Curve[1].x), min(Curve[2].x, Curve[3].x))) - 8;
+        bounds.Right := round(max(max(Curve[0].x, Curve[1].x), max(Curve[2].x, Curve[3].x))) + 8;
+        bounds.Top := round(min(min(Curve[0].y, Curve[1].y), min(Curve[2].y, Curve[3].y))) - 8;
+        bounds.Bottom := round(max(max(Curve[0].y, Curve[1].y), max(Curve[2].y, Curve[3].y))) + 8;
         If Not IntersectRect(dummy, bounds, ClipRect) Then Continue;
+        Dashed := (DashedEdgeColor <> clNone) And (Nodes[i].Edges[j].EdgeColor = DashedEdgeColor);
         Case aKind Of
-          ekUses: DrawEdge(aCanvas, Curve, ColorUses, 2, aZoom);
-          ekUsedBy: DrawEdge(aCanvas, Curve, ColorUsedBy, 2, aZoom);
-          ekCycle: DrawEdge(aCanvas, Curve, IfThen(HasSelection, BlendColors(ColorCycle, clWhite, 70), ColorCycle), 2, aZoom);
+          ekUses: DrawEdge(aDrawing, Curve, ColorUses, 2, Dashed, aZoom);
+          ekUsedBy: DrawEdge(aDrawing, Curve, ColorUsedBy, 2, Dashed, aZoom);
+          ekCycle: DrawEdge(aDrawing, Curve, IfThen(HasSelection, BlendColors(ColorCycle, clWhite, 70), ColorCycle), 2, Dashed, aZoom);
         Else Begin
-            c := BlendColors(Nodes[i].Edges[j].EdgeColor, clWhite, IfThen(HasSelection, 85, 50));
-            DrawEdge(aCanvas, Curve, c, 1, aZoom);
+            c := BlendColors(Nodes[i].Edges[j].EdgeColor, clWhite, IfThen(HasSelection, 82, 55));
+            DrawEdge(aDrawing, Curve, c, 1, Dashed, aZoom);
           End;
         End;
       End;
@@ -629,99 +625,127 @@ Begin
   End;
 
   // 2. Die Knoten, die Selektierten liegen oben
-  aCanvas.Font.Assign(Font);
-  fh := Font.Height;
-  If fh = 0 Then fh := GetFontData(Font.Reference.Handle).Height;
-  aCanvas.Font.Height := round(fh * aZoom);
-  If aCanvas.Font.Height = 0 Then aCanvas.Font.Height := -1;
   For j := 0 To 1 Do Begin
     For i := 0 To high(Nodes) Do Begin
       If (Nodes[i].Selected <> (j = 1)) Or (Not NodeShown(i)) Then Continue;
-      nr := fRects[i];
-      bounds := rect(
-        round(nr.Left * aZoom) - aOffset.x - 2, round(nr.Top * aZoom) - aOffset.y - 2,
-        round(nr.Right * aZoom) - aOffset.x + 2, round(nr.Bottom * aZoom) - aOffset.y + 2);
-      If Not IntersectRect(dummy, bounds, ClipRect) Then Continue;
-      DrawNode(aCanvas, i, aZoom, aOffset, HasSelection And (Not Related[i]) And (Not Nodes[i].Selected));
+      If Not IntersectRect(dummy, fRects[i], ClipRect) Then Continue;
+      DrawNode(aDrawing, i, aZoom, HasSelection And (Not Related[i]) And (Not Nodes[i].Selected), Nodes[i].Selected);
     End;
   End;
-  aCanvas.Pen.Width := 1;
-  aCanvas.Pen.Style := psSolid;
 End;
 
 Function TGraphView.LegendHeight: Integer;
 Begin
   result := 0;
   If length(fLegend) = 0 Then exit;
-  result := (max(2, length(fLegend)) + ord(length(fStripeColors) > 0)) * (fNodeHeight - 2 * NodeBorderY + 2) + 6;
+  result := (max(2, length(fLegend)) + ord(length(fStripeColors) > 0)) * LegendLineHeight + 6;
 End;
 
-Procedure TGraphView.DrawLegend;
-Var
-  x, y, h, w: Integer;
+Function TGraphView.LegendLineHeight: Integer;
+Begin
+  result := fNodeHeight - 2 * NodeBorderY + 2;
+End;
 
-  Procedure Line(aColor: TColor; Const aText: String);
+Function TGraphView.FontSize: Integer;
+Const
+  Sample = 'The quick brown fox';
+Var
+  w: Integer;
+Begin
+  // Die Höhe der Standardschrift ist je nach Widgetset nicht bekannt, messen kann man sie aber immer
+  If fFontSize = 0 Then Begin
+    fMeasure.Canvas.Font.Assign(Font);
+    w := fMeasure.Canvas.TextWidth(Sample);
+    fMeasure.Canvas.Font.Height := -40;
+    fFontSize := max(6, round(40 * w / max(1, fMeasure.Canvas.TextWidth(Sample))));
+  End;
+  result := fFontSize;
+End;
+
+Function TGraphView.LegendWidth: Integer;
+Var
+  i: Integer;
+Begin
+  fMeasure.Canvas.Font.Assign(Font);
+  result := max(fMeasure.Canvas.TextWidth(LegendUses), fMeasure.Canvas.TextWidth(LegendUsedBy));
+  If length(fStripeColors) > 0 Then result := max(result, fMeasure.Canvas.TextWidth(LegendStripes));
+  For i := 0 To high(fLegend) Do result := max(result, fMeasure.Canvas.TextWidth(fLegend[i].Text));
+  result := result + 44;
+End;
+
+Procedure TGraphView.DrawLegend(Const aDrawing: TDrawing; x, aBottom: Integer;
+  aUseSelection: Boolean);
+Var
+  y, h, i, cnt: Integer;
+
+  Procedure Line(aColor: TColor; Const aText: String; aDashed: Boolean = false);
   Begin
-    Canvas.Brush.Style := bsSolid;
-    Canvas.Brush.Color := aColor;
-    Canvas.FillRect(rect(x, y + h Div 2, x + 24, y + h Div 2 + 2));
-    Canvas.Brush.Style := bsClear;
-    Canvas.TextOut(x + 32, y, aText);
+    aDrawing.Line(x, y + h / 2, x + 24, y + h / 2, aColor, 2, aDashed);
+    aDrawing.Text(x + 32, y + h / 2, aText, FontSize, ColorTextLight);
     y := y + h;
   End;
 
-Var
-  i, cnt: Integer;
-  HasSelection: Boolean;
 Begin
   If (Graph.NodeCount = 0) Or (length(fLegend) = 0) Then exit;
-  Canvas.Font.Assign(Font);
-  Canvas.Font.Color := clGray;
-  h := Canvas.TextHeight('Ag') + 2;
-  HasSelection := SelectedCount > 0;
+  h := LegendLineHeight;
+  If SelectedCount = 0 Then aUseSelection := false;
   cnt := length(fLegend);
-  If HasSelection Then cnt := 2;
-  w := max(Canvas.TextWidth(LegendUses), Canvas.TextWidth(LegendUsedBy)) + 32;
-  If length(fStripeColors) > 0 Then Begin
-    inc(cnt);
-    w := max(w, 32 + Canvas.TextWidth(LegendStripes));
-  End;
-  x := 8;
-  y := Height - cnt * h - 6;
+  If aUseSelection Then cnt := 2;
+  If length(fStripeColors) > 0 Then inc(cnt);
+  y := aBottom - cnt * h - 6;
   // Der Graph darf die Legende nicht unlesbar machen
-  Canvas.Brush.Style := bsSolid;
-  Canvas.Brush.Color := clWhite;
-  Canvas.FillRect(rect(0, y - 2, x + w + 4, Height));
-  If HasSelection Then Begin
+  aDrawing.Rect(x - 8, y - 2, x + LegendWidth, aBottom, clWhite);
+  If aUseSelection Then Begin
     Line(ColorUses, LegendUses);
     Line(ColorUsedBy, LegendUsedBy);
   End
   Else Begin
     For i := 0 To high(fLegend) Do Begin
-      Line(BlendColors(fLegend[i].Color, clWhite, 50), fLegend[i].Text);
+      Line(BlendColors(fLegend[i].Color, clWhite, 55), fLegend[i].Text, fLegend[i].Dashed);
     End;
   End;
   If length(fStripeColors) > 0 Then Begin
     For i := 0 To high(fStripeColors) Do Begin
-      Canvas.Brush.Style := bsSolid;
-      Canvas.Brush.Color := fStripeColors[i];
-      Canvas.FillRect(rect(x + i * 6, y + 3, x + i * 6 + StripeWidth, y + h - 4));
+      aDrawing.Rect(x + i * 6, y + 3, x + i * 6 + StripeWidth, y + h - 4, fStripeColors[i], clNone, 1, 1.5);
     End;
-    Canvas.Brush.Style := bsClear;
-    Canvas.TextOut(x + 32, y, LegendStripes);
+    aDrawing.Text(x + 32, y + h / 2, LegendStripes, FontSize, ColorTextLight);
   End;
 End;
 
 Procedure TGraphView.Paint;
 Var
   Style: TTextStyle;
+  Drawing: TDrawing;
+  Clip: TRect;
+  Smooth: Boolean;
+  t: Int64;
 Begin
   If csDesigning In ComponentState Then Begin
     Inherited Paint;
     exit;
   End;
-  DrawGraph(Canvas, fZoom, Offset, ClientRect);
-  DrawLegend;
+  Canvas.Font.Assign(Font);
+  t := GetTickCount64;
+  Drawing := TDrawing.Create(Width, Height);
+  Try
+    Clip := rect(floor(Offset.x / fZoom) - 2, floor(Offset.y / fZoom) - 2, ceil((Offset.x + Width) / fZoom) + 2, ceil((Offset.y + Height) / fZoom) + 2);
+    DrawGraph(Drawing, fZoom, Clip, true);
+    Smooth := (fPaintTime < SlowPaint) Or (Not (fMouseMode In [mmDragNodes, mmRectangle, mmPan]));
+    Drawing.PaintTo(Canvas, ClientRect, fZoom, Offset, Smooth);
+  Finally
+    Drawing.Free;
+  End;
+  If Smooth Then fPaintTime := GetTickCount64 - t;
+  If (Graph.NodeCount > 0) And (length(fLegend) > 0) Then Begin
+    // Die Legende wird nicht mit gezoomt
+    Drawing := TDrawing.Create(LegendWidth + 8, LegendHeight);
+    Try
+      DrawLegend(Drawing, 8, LegendHeight, true);
+      Drawing.PaintTo(Canvas, rect(0, Height - LegendHeight, LegendWidth + 8, Height), 1, point(0, 0));
+    Finally
+      Drawing.Free;
+    End;
+  End;
   If (Graph.NodeCount = 0) And (EmptyText <> '') Then Begin
     Style := Canvas.TextStyle;
     Style.Alignment := taCenter;
@@ -1440,21 +1464,43 @@ Begin
   Invalidate;
 End;
 
-Function TGraphView.RenderToPNG: TPortableNetworkGraphic;
+Function TGraphView.RenderToDrawing(aUseSelection: Boolean): TDrawing;
 Var
-  b: TBitmap;
   r: TRect;
+  i, w: Integer;
+  Saved: Array Of TRect;
 Begin
   UpdateRects;
   r := GraphBounds(true);
-  b := TBitmap.Create;
+  w := max(r.Right - r.Left, LegendWidth) + 2 * GraphBorder;
+  result := TDrawing.Create(w, r.Bottom - r.Top + 2 * GraphBorder + LegendHeight);
+  // Der Graph beginnt in der Zeichnung immer bei (GraphBorder, GraphBorder)
+  Saved := copy(fRects);
+  For i := 0 To high(fRects) Do Types.OffsetRect(fRects[i], GraphBorder - r.Left, GraphBorder - r.Top);
+  fRectsValid := true;
   Try
-    b.SetSize(r.Right - r.Left + 2 * GraphBorder, r.Bottom - r.Top + 2 * GraphBorder);
-    DrawGraph(b.Canvas, 1, point(r.Left - GraphBorder, r.Top - GraphBorder), rect(0, 0, b.Width, b.Height));
-    result := TPortableNetworkGraphic.Create;
-    result.Assign(b);
+    DrawGraph(result, 1, rect(0, 0, round(result.Width), round(result.Height)), aUseSelection);
   Finally
-    b.Free;
+    fRectsValid := false;
+    fRects := Saved;
+  End;
+  DrawLegend(result, GraphBorder, round(result.Height) - 8, aUseSelection);
+End;
+
+Procedure TGraphView.SaveToImage(Const aFilename: String);
+Var
+  Drawing: TDrawing;
+Begin
+  Drawing := RenderToDrawing(true);
+  Try
+    If lowercase(ExtractFileExt(aFilename)) = '.svg' Then Begin
+      Drawing.SaveToSVG(aFilename);
+    End
+    Else Begin
+      Drawing.SaveToPNG(aFilename);
+    End;
+  Finally
+    Drawing.Free;
   End;
 End;
 

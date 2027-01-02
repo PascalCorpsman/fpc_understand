@@ -395,15 +395,9 @@ Begin
 End;
 
 Procedure TForm8.MenuItem28Click(Sender: TObject);
-Var
-  png: TPortableNetworkGraphic;
 Begin
   // Export as image
-  If SaveDialog2.Execute Then Begin
-    png := GraphBox1.RenderToPNG;
-    png.SaveToFile(SaveDialog2.FileName);
-    png.free;
-  End;
+  If SaveDialog2.Execute Then GraphBox1.SaveToImage(SaveDialog2.FileName);
 End;
 
 Procedure TForm8.MenuItem29Click(Sender: TObject);

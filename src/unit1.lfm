@@ -887,8 +887,8 @@ object Form1: TForm1
     Top = 88
   end
   object SaveDialog2: TSaveDialog
-    DefaultExt = '.png'
-    Filter = 'Portable network graphic|*.png|All|*.*'
+    DefaultExt = '.svg'
+    Filter = 'Scalable vector graphic|*.svg|Portable network graphic|*.png|All|*.*'
     Options = [ofOverwritePrompt, ofEnableSizing, ofViewDetail]
     Left = 40
     Top = 224

@@ -282,6 +282,10 @@
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
+        <Filename Value="udrawing.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
         <Filename Value="..\Sample\DatenSteuerung\udomxml.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
