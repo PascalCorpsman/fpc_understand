@@ -783,8 +783,9 @@ Procedure TGraphView.ViewChanged;
   Begin
     If Not assigned(Bar) Then exit;
     // Der Bereich umfasst immer den Graphen und den aktuellen Ausschnitt
-    aMin := min(aMin, aPos);
-    aMax := max(aMax, aPos + aPage);
+    // Kein max(aMax, aPos + aPage), das übersetzt FPC 3.2.2 unter Linux ab -O2 falsch -> "ScrollBar property out of range"
+    If aPos < aMin Then aMin := aPos;
+    If aPos + aPage > aMax Then aMax := aPos + aPage;
     Bar.Enabled := aMax - aMin > aPage;
     Bar.SetParams(aPos, aMin, aMax, aPage);
     Bar.SmallChange := 24;
