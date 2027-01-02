@@ -30,6 +30,7 @@ Type
     FileName: String;
     ClassName: String;
     RelativeFileName: String; // Relativ zum Projektverzeichnis
+    UnitName: String; // Im Projekt eindeutig
     Line: Integer;
     FilesInfo: TPoint; // FFiles[x].Methods[y]
   End;
@@ -475,7 +476,7 @@ Begin
   sl.Sorted := True;
   sl.Duplicates := dupIgnore;
   For i := 0 To high(fMethods) Do Begin
-    aunit := lowercase(ExtractFileNameOnly(fMethods[i].FileName));
+    aunit := lowercase(fMethods[i].UnitName);
     sl.add(aunit);
   End;
   form10.CheckListBox1.items.Clear;
@@ -485,7 +486,7 @@ Begin
       If form10.CheckListBox1.Checked[i] Then Begin
         For j := 0 To GraphBox1.Graph.NodeCount - 1 Do Begin
           p := GraphBox1.Graph.Node[j].UserData;
-          If lowercase(ExtractFileNameOnly(p^.FileName)) = form10.CheckListBox1.Items[i] Then Begin
+          If lowercase(p^.UnitName) = form10.CheckListBox1.Items[i] Then Begin
             n := GraphBox1.Graph.Node[j];
             n.Marked := true;
             GraphBox1.Graph.Node[j] := n;
@@ -958,7 +959,7 @@ Var
         mMethods: NodeOf[Index] := GraphBox1.Graph.AddNode(fMethods[Index].FileName + '.' + fMethods[Index].ClassName + '.' + fMethods[Index].lName, fMethods[Index].Name, @fMethods[Index]);
         mClasses: NodeOf[Index] := GraphBox1.Graph.AddNode(fMethods[Index].FileName + '.' + fMethods[Index].ClassName, fMethods[Index].ClassName, @fMethods[Index]);
       Else Begin
-          NodeOf[Index] := GraphBox1.Graph.AddNode(fMethods[Index].FileName, ExtractFileNameOnly(fMethods[Index].FileName), @fMethods[Index]);
+          NodeOf[Index] := GraphBox1.Graph.AddNode(fMethods[Index].FileName, fMethods[Index].UnitName, @fMethods[Index]);
         End;
       End;
     End;
@@ -1049,6 +1050,7 @@ Begin
       fMethods[MethodsCnt].lName := lowercase(FFiles[i].Methods[j].Name);
       fMethods[MethodsCnt].FileName := FFiles[i].Methods[j].Filename;
       fMethods[MethodsCnt].RelativeFileName := FFiles[i].Filename;
+      fMethods[MethodsCnt].UnitName := FFiles[i].UnitName;
       fMethods[MethodsCnt].Line := FFiles[i].Methods[j].BeginLineInFile;
       fMethods[MethodsCnt].FilesInfo := point(i, j);
       inc(MethodsCnt);
@@ -1083,19 +1085,19 @@ Begin
               \=> Beides muss der ufpsparser bereit stellen, sonst geht gar nichts !
            *)
           // 1. Prüfen der Uses
-          unitfile := lowercase(ExtractFileNameOnly(fMethods[index].FileName));
-          found := unitfile = lowercase(ExtractFileNameOnly(fMethods[i].FileName)); // Alle "eigenen" Funktionen werden ja auf jeden Fall gefunden
+          unitfile := lowercase(fMethods[index].UnitName);
+          found := fMethods[index].FilesInfo.X = fMethods[i].FilesInfo.X; // Alle "eigenen" Funktionen werden ja auf jeden Fall gefunden
           If Not found Then Begin
-            For j := 0 To high(FFiles[fMethods[i].FilesInfo.X].FileInfo.aUses) Do Begin
-              If lowercase(FFiles[fMethods[i].FilesInfo.X].FileInfo.aUses[j]) = unitfile Then Begin
+            For j := 0 To high(FFiles[fMethods[i].FilesInfo.X].UsesNames) Do Begin
+              If lowercase(FFiles[fMethods[i].FilesInfo.X].UsesNames[j]) = unitfile Then Begin
                 found := true;
                 break;
               End;
             End;
           End;
           If Not found Then Begin
-            For j := 0 To high(FFiles[fMethods[i].FilesInfo.X].FileInfo.aImplementationUses) Do Begin
-              If lowercase(FFiles[fMethods[i].FilesInfo.X].FileInfo.aImplementationUses[j]) = unitfile Then Begin
+            For j := 0 To high(FFiles[fMethods[i].FilesInfo.X].ImplementationUsesNames) Do Begin
+              If lowercase(FFiles[fMethods[i].FilesInfo.X].ImplementationUsesNames[j]) = unitfile Then Begin
                 found := true;
                 break;
               End;

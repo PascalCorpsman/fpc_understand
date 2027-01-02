@@ -259,7 +259,6 @@ object Form1: TForm1
         BorderSpacing.Top = 4
         BorderSpacing.Right = 6
         BorderSpacing.Bottom = 4
-        Caption = 'Label6'
         WordWrap = True
       end
       object TreeView1: TTreeView
@@ -384,19 +383,31 @@ object Form1: TForm1
         OnClick = Button2Click
         TabOrder = 1
       end
-      object Label2: TLabel
+      object Button3: TButton
         Left = 0
-        Height = 15
+        Height = 40
         Top = 140
-        Width = 260
-        Caption = 'You can also drop a *.lpi or *.fpu file onto this window.'
+        Width = 282
+        Caption = 'Import a folder with Pascal files'
+        OnClick = Button3Click
+        TabOrder = 2
+      end
+      object Label2: TLabel
+        Left = 298
+        Height = 40
+        Top = 140
+        Width = 282
+        AutoSize = False
+        Caption = 'You can also drop a *.lpi file, a *.fpu file or a folder onto this window.'
         Font.Color = clGray
+        Layout = tlCenter
         ParentFont = False
+        WordWrap = True
       end
       object Label1: TLabel
         Left = 0
         Height = 15
-        Top = 174
+        Top = 194
         Width = 100
         Caption = 'Recent projects'
         Font.Style = [fsBold]
@@ -406,17 +417,17 @@ object Form1: TForm1
         Cursor = crHandPoint
         Left = 0
         Height = 150
-        Top = 196
+        Top = 216
         Width = 580
         ItemHeight = 0
         OnKeyDown = ListBox1KeyDown
         OnMouseUp = ListBox1MouseUp
-        TabOrder = 2
+        TabOrder = 3
       end
       object Label5: TLabel
         Left = 0
         Height = 15
-        Top = 360
+        Top = 380
         Width = 100
         Caption = 'First steps'
         Font.Style = [fsBold]
@@ -424,12 +435,12 @@ object Form1: TForm1
       end
       object Label7: TLabel
         Left = 0
-        Height = 150
-        Top = 382
+        Height = 128
+        Top = 402
         Width = 580
         Anchors = [akTop, akLeft, akRight]
         AutoSize = False
-        Caption = '1. Import a *.lpi file. All units are read and arranged by their dependencies.'#10'2. Click a unit to see its connections, double click it for code and analyses.'#10'3. The buttons at the top analyze the selected units, or all if nothing is selected.'#10'4. Save the project to keep the arrangement and your review comments.'#10' '#10'No *.lpi file? Choose folder and files in "Project" -> "Project settings".'
+        Caption = '1. Import a *.lpi file or a folder. All units are read and arranged by their dependencies.'#10'2. Click a unit to see its connections, double click it for code and analyses.'#10'3. The buttons at the top analyze the selected units, or all if nothing is selected.'#10'4. Save the project to keep the arrangement and your review comments.'#10' '#10'Choose the analyzed files in "Project" -> "Project settings".'
         WordWrap = True
       end
     end
@@ -449,6 +460,10 @@ object Form1: TForm1
         ShortCut = 24654
         OnClick = MenuItem51Click
       end
+      object MenuItem73: TMenuItem
+        Caption = 'New project from a folder ...'
+        OnClick = MenuItem73Click
+      end
       object MenuItem3: TMenuItem
         Caption = 'Load project ...'
         ShortCut = 16463
@@ -456,6 +471,24 @@ object Form1: TForm1
       end
       object MenuItem56: TMenuItem
         Caption = 'Recent projects'
+      end
+      object MenuItem74: TMenuItem
+        Caption = 'Load last project at start'
+        object MenuItem75: TMenuItem
+          Caption = 'Ask'
+          RadioItem = True
+          OnClick = MenuItem75Click
+        end
+        object MenuItem76: TMenuItem
+          Caption = 'Always'
+          RadioItem = True
+          OnClick = MenuItem75Click
+        end
+        object MenuItem77: TMenuItem
+          Caption = 'Never'
+          RadioItem = True
+          OnClick = MenuItem75Click
+        end
       end
       object Separator11: TMenuItem
         Caption = '-'
@@ -825,6 +858,11 @@ object Form1: TForm1
     Filter = 'Lazarus project|*.lpi|All|*.*'
     Left = 312
     Top = 160
+  end
+  object SelectDirectoryDialog1: TSelectDirectoryDialog
+    Title = 'Folder with the Pascal files'
+    Left = 456
+    Top = 16
   end
   object OpenDialog2: TOpenDialog
     DefaultExt = '.pas;.pp;.lpr'

@@ -332,12 +332,11 @@ Var
   i: Integer;
 Begin
   // Suchen obs das ding schon gibt
-  For i := 0 To High(Fnodes) Do Begin
-    If lowercase(FNodes[i].Name) = Lowercase(name) Then Begin
-      Fnodes[i].Added := true;
-      result := i;
-      exit;
-    End;
+  i := GetNodeIndexByName(Name);
+  If i <> -1 Then Begin
+    Fnodes[i].Added := true;
+    result := i;
+    exit;
   End;
   // Einfügen
   FChanged := True;
@@ -864,7 +863,7 @@ Var
 Begin
   result := -1;
   For i := 0 To High(Fnodes) Do
-    If lowercase(FNodes[i].Name) = Lowercase(NodeName) Then Begin
+    If (length(FNodes[i].Name) = length(NodeName)) And (CompareText(FNodes[i].Name, NodeName) = 0) Then Begin
       result := i;
       exit;
     End;

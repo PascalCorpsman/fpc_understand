@@ -783,8 +783,9 @@ Procedure TGraphView.ViewChanged;
   Begin
     If Not assigned(Bar) Then exit;
     // Der Bereich umfasst immer den Graphen und den aktuellen Ausschnitt
-    aMin := min(aMin, aPos);
-    aMax := max(aMax, aPos + aPage);
+    // Kein max(aMax, aPos + aPage), das übersetzt FPC 3.2.2 unter Linux ab -O2 falsch -> "ScrollBar property out of range"
+    If aPos < aMin Then aMin := aPos;
+    If aPos + aPage > aMax Then aMax := aPos + aPage;
     Bar.Enabled := aMax - aMin > aPage;
     Bar.SetParams(aPos, aMin, aMax, aPage);
     Bar.SmallChange := 24;
@@ -1150,6 +1151,8 @@ Begin
 End;
 
 Procedure TGraphView.ArrangeComponent(Const Nodes: TIntegerDynArray);
+Const
+  HugeGraph = 1000; // Ab so vielen Knoten würden die optischen Feinheiten viele Sekunden dauern
 Var
   LvlGraph: TLvlGraph;
   LvlNodes: Array Of TLvlGraphNode;
@@ -1176,12 +1179,12 @@ Begin
   End;
   LvlGraph.CreateTopologicalLevels(False, True);
   LvlGraph.MarkBackEdges;
-  LvlGraph.MinimizeEdgeLens(False);
+  If length(Nodes) < HugeGraph Then LvlGraph.MinimizeEdgeLens(False);
   LvlGraph.LimitLevelHeights(max(6, ceil(sqrt(length(Nodes)) * 1.2)), 0);
   If length(Nodes) < 250 Then Begin
     LvlGraph.SplitLongEdges(lgesSeparate);
   End
-  Else Begin
+  Else If length(Nodes) < HugeGraph Then Begin
     LvlGraph.SplitLongEdges(lgesMergeHighest); // Viel weniger Hilfsknoten, sonst rechnet MinimizeCrossings zu lange
   End;
   LvlGraph.MinimizeCrossings;
