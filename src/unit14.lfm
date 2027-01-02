@@ -1,0 +1,49 @@
+object Form14: TForm14
+  Left = 353
+  Height = 112
+  Top = 124
+  Width = 420
+  Caption = 'Form14'
+  ClientHeight = 112
+  ClientWidth = 420
+  OnCloseQuery = FormCloseQuery
+  OnCreate = FormCreate
+  Position = poMainFormCenter
+  LCLVersion = '2.3.0.0'
+  object Label1: TLabel
+    Left = 16
+    Height = 15
+    Top = 14
+    Width = 388
+    Anchors = [akTop, akLeft, akRight]
+    AutoSize = False
+    Caption = 'Label1'
+  end
+  object ProgressBar1: TProgressBar
+    Left = 16
+    Height = 20
+    Top = 38
+    Width = 388
+    Anchors = [akTop, akLeft, akRight]
+    Smooth = True
+    TabOrder = 0
+  end
+  object Button1: TButton
+    Left = 292
+    Height = 25
+    Top = 74
+    Width = 112
+    Anchors = [akTop, akRight]
+    Cancel = True
+    Caption = 'Cancel'
+    ModalResult = 2
+    TabOrder = 1
+  end
+  object Timer1: TTimer
+    Enabled = False
+    Interval = 50
+    OnTimer = Timer1Timer
+    Left = 24
+    Top = 72
+  end
+end

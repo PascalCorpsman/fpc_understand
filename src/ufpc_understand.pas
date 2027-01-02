@@ -42,6 +42,10 @@ Type
     Filename: String; // Relativer Dateiname
     FileInfo: TFileInfo;
     Methods: TProcInfos;
+    // Siehe AssignUnitNames
+    UnitName: String; // Im Projekt eindeutig, normalerweise der Name der Unit, gibt es diesen mehrfach der relative Dateiname
+    UsesNames: TStringArray; // Wie FileInfo.aUses, aber Units des Projektes stehen mit ihrem UnitName drin
+    ImplementationUsesNames: TStringArray; // Wie FileInfo.aImplementationUses, ..
   End;
 
   TProjectFilesInfo = Array Of TProjectFileInfo;
@@ -52,6 +56,7 @@ Type
 
   TProjectFile = Record
     FromLPI: Boolean;
+    FromFolder: Boolean; // Wurde beim Durchsuchen des Projektordners gefunden
     Enabled: Boolean;
     FileName: String; // Relativer Dateiname
   End;
@@ -60,6 +65,7 @@ Type
 
   TProjectSearchPath = Record
     FromLPI: Boolean;
+    FromFolder: Boolean; // Wurde beim Durchsuchen des Projektordners gefunden
     Path: String;
   End;
 
@@ -68,6 +74,7 @@ Type
   TFiles = Record
     LPISource: String;
     RootFolder: String; // Endet immer auf Pathdelim
+    ScanFolder: Boolean; // True = Alle Pascal Dateien in RootFolder (und dessen Unterordnern) gehören zum Projekt
     Files: TFileList;
   End;
 
@@ -118,6 +125,7 @@ Type
     Procedure SetLPISource(AValue: String);
     Procedure SetName(AValue: String);
     Procedure SetRootFolder(AValue: String);
+    Procedure SetScanFolder(AValue: Boolean);
   public
     ChartStatisticSettings: TChartStatisticSettings;
     Property CCColors: TCCColors read fCCColors write SetCCColors;
@@ -131,6 +139,7 @@ Type
      *)
     Property RootFolder: String read fFiles.RootFolder write SetRootFolder;
     Property LPISource: String read fFiles.LPISource write SetLPISource;
+    Property ScanFolder: Boolean read fFiles.ScanFolder write SetScanFolder;
     Property Files: TFileList read fFiles.Files write SetFiles;
     Property SearchPaths: TPathList read GetSearchPaths write FSearchPaths; // relativ zu Rootfolder
 
@@ -144,6 +153,7 @@ Type
     Destructor Destroy(); override;
 
     Procedure Clear;
+    Procedure Assign(Const Source: TProject); // Erzeugt eine unabhängige Kopie
 
     Procedure RemoveLineComment(aFilename: String; line: Integer);
     Procedure SetLineComment(aFilename: String; line: Integer; Comment: String);
@@ -160,27 +170,38 @@ Type
    *    RootFolder:
    *    LPIFile   :
    *    FileList  : Absolute Dateiliste
+   *    FolderFiles: Die beim Durchsuchen des Projektordners gefundenen Dateien (absolut), Nil = Projekt ohne ScanFolder
    * Out:
    *    Absolute" Dateliste
    *)
-Function GetFileList(RootFolder, LPIFile: String; FileList: TFileList): TFileList;
+Function GetFileList(RootFolder, LPIFile: String; FileList: TFileList; FolderFiles: TStrings): TFileList;
 
 (*
  * In:
  *    RootFolder:
  *    LPIFile   :
  *    PathList  : Absolute Pfadliste
+ *    FolderPaths: Die beim Durchsuchen des Projektordners gefundenen Ordner (absolut), Nil = Projekt ohne ScanFolder
  * Out:
  *    Absolute" Pfadliste
  *)
-Function GetSearchPathList(RootFolder, LPIFile: String; PathList: TPathList): TPathList;
+Function GetSearchPathList(RootFolder, LPIFile: String; PathList: TPathList; FolderPaths: TStrings): TPathList;
 
 Function ConcatRelativePath(Const BaseName: String; Const RelativeName: String): String; // Gegenteil zu ExtractRelativePath
 
 Function RelativeFileListToAbsoluteFileList(RootFolder: String; FileList: TFileList): TFileList;
 Function RelativePathListToAbsolutePathList(RootFolder: String; PathList: TPathList): TPathList;
 
-Function NameInList(Const List: TProjectFilesInfo; aName: String): integer; // Wenn nicht enthalten = -1, sonst der Index ni List
+(*
+ * Vergibt die eindeutigen Namen der Units und löst deren Uses auf.
+ * Gibt es mehrere Units mit dem selben Namen, dann wird erst im eigenen Ordner und dann in den Suchpfaden gesucht,
+ * hilft das auch nicht gewinnt die Unit die im Verzeichnisbaum am nächsten liegt.
+ *    SearchPaths: Absolute Pfadliste
+ * Result = Anzahl der Dateien, deren Name nicht eindeutig ist
+ *)
+Function AssignUnitNames(Var List: TProjectFilesInfo; Const RootFolder: String; Const SearchPaths: TPathList): Integer;
+
+Function FilenameIsPascalUnit(Filename: String): Boolean; // True, bei .pas, .pp und .lpr
 
 Function CCToLevel(Const Colors: TCCColors; CC: Integer): Integer; // Die Stufe in die CC fällt, 0 = gut .. 3 = sehr schlecht
 Function CCToColor(Const Colors: TCCColors; CC: Integer): TColor; // Die Farbe der Stufe in die CC fällt
@@ -246,7 +267,7 @@ Procedure SaveIniFile(ini: TIniFile); // ini wird dabei auf jeden Fall freigegeb
 
 Implementation
 
-Uses Dialogs, LazFileUtils, LCLType, forms;
+Uses Dialogs, LazFileUtils, LazUTF8, LCLType, forms, math;
 
 Procedure Nop;
 Begin
@@ -903,22 +924,124 @@ Begin
   result := StringInStrings(lowercase(ExtractFileExt(Filename)), ['.lpr', '.pp', '.pas']) <> -1;
 End;
 
-Function NameInList(Const List: TProjectFilesInfo; aName: String): integer;
-Var
-  i: Integer;
-  fn: String;
+Function CreateIndexList(): TStringList;
 Begin
-  result := -1;
-  aName := lowercase(aName);
+  result := TStringList.Create;
+  result.CaseSensitive := true;
+  result.UseLocale := false;
+  result.Duplicates := dupAccept;
+  result.Sorted := true;
+End;
+
+Function AssignUnitNames(Var List: TProjectFilesInfo;
+  Const RootFolder: String; Const SearchPaths: TPathList): Integer;
+Var
+  Index: TStringList; // Alle Namen in Kleinbuchstaben, Objects = Index in List
+  Folders: TStringArray; // Der absolute Ordner zu jeder Datei
+  Paths: TStringArray; // Die vom User (oder der .lpi Datei) festgelegten Suchpfade
+
+  Function FolderSteps(Const a, b: String): Integer; // Anzahl der Ordnerwechsel um von a nach b zu kommen
+  Var
+    k, Common: Integer;
+  Begin
+    Common := 0;
+    While (Common < min(length(a), length(b))) And (a[Common + 1] = b[Common + 1]) Do inc(Common);
+    While (Common > 0) And (a[Common] <> PathDelim) Do dec(Common);
+    result := 0;
+    For k := Common + 1 To length(a) Do If a[k] = PathDelim Then inc(result);
+    For k := Common + 1 To length(b) Do If b[k] = PathDelim Then inc(result);
+  End;
+
+  Function Distance(aFrom, aTo: Integer): Integer; // Je kleiner desto eher ist aTo gemeint
+  Var
+    k: Integer;
+  Begin
+    result := 0;
+    If aFrom = aTo Then inc(result, 1 Shl 29); // Keine Unit benutzt sich selbst
+    If lowercase(ExtractFileExt(List[aTo].Filename)) = '.lpr' Then inc(result, 1 Shl 28); // Ein Programm kann man nicht benutzen
+    If CompareFilenames(Folders[aFrom], Folders[aTo]) = 0 Then exit;
+    For k := 0 To high(Paths) Do Begin
+      If CompareFilenames(Paths[k], Folders[aTo]) = 0 Then Begin
+        inc(result, 1 + k);
+        exit;
+      End;
+    End;
+    inc(result, 1 Shl 27 + FolderSteps(Folders[aFrom], Folders[aTo]));
+  End;
+
+  Function Resolve(aFrom: Integer; Const aName: String): String;
+  Var
+    k, d, Best, BestDistance: Integer;
+    l: String;
+  Begin
+    result := aName;
+    l := lowercase(aName);
+    If Not Index.Find(l, k) Then exit;
+    If (k = Index.Count - 1) Or (Index[k + 1] <> l) Then Begin // Der Normalfall, der Name ist eindeutig
+      result := List[PtrInt(Index.Objects[k])].UnitName;
+      exit;
+    End;
+    Best := -1;
+    BestDistance := 0;
+    While (k < Index.Count) And (Index[k] = l) Do Begin
+      d := Distance(aFrom, PtrInt(Index.Objects[k]));
+      If (Best = -1) Or (d < BestDistance) Or ((d = BestDistance) And (PtrInt(Index.Objects[k]) < Best)) Then Begin
+        Best := PtrInt(Index.Objects[k]);
+        BestDistance := d;
+      End;
+      inc(k);
+    End;
+    result := List[Best].UnitName;
+  End;
+
+Var
+  i, j: Integer;
+  s: String;
+Begin
+  result := 0;
+  Index := CreateIndexList();
+  Folders := Nil;
+  setlength(Folders, length(List));
+  Paths := Nil;
+  For i := 0 To high(SearchPaths) Do Begin
+    If SearchPaths[i].FromFolder Then Continue; // Die Reihenfolge dieser Ordner hat keine Bedeutung
+    setlength(Paths, length(Paths) + 1);
+    Paths[high(Paths)] := IncludeTrailingPathDelimiter(SearchPaths[i].Path);
+  End;
   For i := 0 To high(List) Do Begin
-    fn := ExtractFileName(List[i].FileName);
-    fn := LowerCase(fn);
-    fn := ExtractFileNameWithoutExt(fn);
-    If {List[i].Enabled And}(aName = fn) Then Begin
-      result := i;
-      break;
+    Index.AddObject(lowercase(ExtractFileNameOnly(List[i].Filename)), TObject(PtrInt(i)));
+    Folders[i] := ExtractFilePath(ConcatRelativePath(RootFolder, List[i].Filename));
+  End;
+  i := 0;
+  While i < Index.Count Do Begin
+    j := i;
+    While (j < Index.Count) And (Index[j] = Index[i]) Do inc(j);
+    If j - i = 1 Then Begin
+      s := List[PtrInt(Index.Objects[i])].Filename;
+      List[PtrInt(Index.Objects[i])].UnitName := ExtractFileNameOnly(s);
+      i := j;
+    End
+    Else Begin
+      result := result + j - i;
+      While i < j Do Begin
+        // Immer "/", der Name steht auch in der .fpu Datei und diese kann auf einem anderen OS geöffnet werden
+        s := List[PtrInt(Index.Objects[i])].Filename;
+        List[PtrInt(Index.Objects[i])].UnitName := StringReplace(s, PathDelim, '/', [rfReplaceAll]);
+        inc(i);
+      End;
     End;
   End;
+  For i := 0 To high(List) Do Begin
+    setlength(List[i].UsesNames, length(List[i].FileInfo.aUses));
+    For j := 0 To high(List[i].UsesNames) Do Begin
+      List[i].UsesNames[j] := Resolve(i, List[i].FileInfo.aUses[j]);
+    End;
+    setlength(List[i].ImplementationUsesNames, length(List[i].FileInfo.aImplementationUses));
+    For j := 0 To high(List[i].ImplementationUsesNames) Do Begin
+      List[i].ImplementationUsesNames[j] := Resolve(i, List[i].FileInfo.aImplementationUses[j]);
+    End;
+  End;
+  Index.Free;
 End;
 
 Function FixPathDelims(FilePath: String): String;
@@ -996,54 +1119,42 @@ Begin
   End;
 End;
 
-Function GetFileList(RootFolder, LPIFile: String; FileList: TFileList
-  ): TFileList;
-
-  Procedure Quick(li, re: integer);
-  Var
-    l, r: Integer;
-    p: String;
-    h: TProjectFile;
-  Begin
-    If Li < Re Then Begin
-      p := result[Trunc((li + re) / 2)].FileName; // Auslesen des Pivo Elementes
-      l := Li;
-      r := re;
-      While l < r Do Begin
-        While CompareStr(result[l].FileName, p) < 0 Do
-          inc(l);
-        While CompareStr(result[r].FileName, p) > 0 Do
-          dec(r);
-        If L <= R Then Begin
-          h := result[l];
-          result[l] := result[r];
-          result[r] := h;
-          inc(l);
-          dec(r);
-        End;
-      End;
-      quick(li, r);
-      quick(l, re);
-    End;
-  End;
-
+Function GetFileList(RootFolder, LPIFile: String; FileList: TFileList;
+  FolderFiles: TStrings): TFileList;
 Var
-  lpiVersion, i, j: Integer;
-  lpi: TDOMXML;
-  uf, lpiRootFolder, f, nf: String;
-  fn, units, unitfile, VersionNode: TDomNode;
-Begin
-  result := Nil;
-  // 1. Alle Dateien die nicht aus dem LPIFile kommen direkt übernehmen
-  For i := 0 To high(FileList) Do Begin
-    If Not FileList[i].FromLPI Then Begin
-      SetLength(Result, high(Result) + 2);
-      Result[high(Result)] := FileList[i];
-      Result[high(Result)].Enabled := FileExists(FileList[i].FileName) And FileList[i].Enabled;
-    End;
+  Index: TStringList; // Alle Dateinamen von Result, Objects = Index in Result
+
+  Function IndexKey(Const Filename: String): String;
+  Begin
+    result := ResolveDots(Filename); // In .lpi Dateien kann auch ".\" vorkommen
+{$IFDEF Windows}
+    result := UTF8LowerCase(result);
+{$ENDIF}
   End;
-  // 2. Alle Dateien aus dem LPIfile übernehmen und ggf die weg streichen, die in FileList deaktiviert sind
-  If (LPIFile <> '') Then Begin
+
+  // Nimmt eine Datei auf, die nicht von Hand hinzugefügt wurde
+  Procedure AddDerivedFile(Const Filename: String; FromLPI: Boolean);
+  Var
+    j: Integer;
+  Begin
+    // Eine Datei die es schon gibt (z.B. von Hand hinzugefügt) darf nicht doppelt ausgewertet werden
+    If Index.Find(IndexKey(Filename), j) Then exit;
+    Index.AddObject(IndexKey(Filename), TObject(PtrInt(length(result))));
+    setlength(result, high(Result) + 2);
+    result[high(Result)].FromLPI := FromLPI;
+    result[high(Result)].FromFolder := Not FromLPI;
+    result[high(Result)].FileName := Filename;
+    result[high(Result)].Enabled := (Not FromLPI) Or FileExists(Filename); // Im Projektordner wurde die Datei gerade erst gefunden
+  End;
+
+  Procedure AddLPIFiles();
+  Var
+    lpiVersion: Integer;
+    lpi: TDOMXML;
+    lpiRootFolder, f, nf: String;
+    fn, units, unitfile, VersionNode: TDomNode;
+  Begin
+    If LPIFile = '' Then exit;
     nf := ConcatRelativePath(RootFolder, LPIFile);
     If Not FileExists(nf) Then exit;
     lpi := TDOMXML.Create;
@@ -1074,49 +1185,85 @@ Begin
        * Nur offensichtliche Code Files zu lassen
        *)
       If Not FilenameIsPascalUnit(f) Then f := '';
-      If f <> '' Then Begin
-        uf := FixPathDelims(ConcatRelativePath(lpiRootFolder, f));
-        // Eine Datei die zusätzlich von Hand hinzugefügt wurde darf nicht doppelt ausgewertet werden
-        For i := 0 To high(Result) Do Begin
-          If CompareFilenames(Result[i].FileName, uf) = 0 Then f := '';
-        End;
-      End;
-      If f <> '' Then Begin
-        setlength(result, high(Result) + 2);
-        result[high(Result)].FromLPI := true;
-        result[high(Result)].FileName := uf;
-        result[high(Result)].Enabled := FileExists(result[high(Result)].FileName);
-      End;
+      If f <> '' Then AddDerivedFile(FixPathDelims(ConcatRelativePath(lpiRootFolder, f)), true);
       unitfile := units.NextSibling;
     End;
     lpi.free;
   End;
-  // 3. GGF Sperren der unerwünschten .lpi Dateien
-  For i := 0 To high(FileList) Do Begin
-    If FileList[i].FromLPI And (Not FileList[i].Enabled) Then Begin
-      For j := 0 To high(Result) Do Begin
-        If Result[j].FileName = FileList[i].FileName Then Begin
-          Result[j].Enabled := false;
-          break;
+
+  Procedure Quick(li, re: integer);
+  Var
+    l, r: Integer;
+    p: String;
+    h: TProjectFile;
+  Begin
+    If Li < Re Then Begin
+      p := result[Trunc((li + re) / 2)].FileName; // Auslesen des Pivo Elementes
+      l := Li;
+      r := re;
+      While l < r Do Begin
+        While CompareStr(result[l].FileName, p) < 0 Do
+          inc(l);
+        While CompareStr(result[r].FileName, p) > 0 Do
+          dec(r);
+        If L <= R Then Begin
+          h := result[l];
+          result[l] := result[r];
+          result[r] := h;
+          inc(l);
+          dec(r);
         End;
+      End;
+      quick(li, r);
+      quick(l, re);
+    End;
+  End;
+
+Var
+  i, j: Integer;
+Begin
+  result := Nil;
+  Index := CreateIndexList();
+  // 1. Alle Dateien die von Hand hinzugefügt wurden direkt übernehmen
+  For i := 0 To high(FileList) Do Begin
+    If Not (FileList[i].FromLPI Or FileList[i].FromFolder) Then Begin
+      SetLength(Result, high(Result) + 2);
+      Result[high(Result)] := FileList[i];
+      Result[high(Result)].Enabled := FileExists(FileList[i].FileName) And FileList[i].Enabled;
+      Index.AddObject(IndexKey(FileList[i].FileName), TObject(PtrInt(high(Result))));
+    End;
+  End;
+  // 2. Alle Dateien aus dem LPIfile und dem Projektordner übernehmen
+  AddLPIFiles();
+  If assigned(FolderFiles) Then Begin
+    For i := 0 To FolderFiles.Count - 1 Do AddDerivedFile(FolderFiles[i], false);
+  End;
+  // 3. GGF Sperren der unerwünschten Dateien aus 2., das gilt auch wenn die Datei inzwischen von wo anders kommt
+  For i := 0 To high(FileList) Do Begin
+    If (FileList[i].FromLPI Or FileList[i].FromFolder) And (Not FileList[i].Enabled) Then Begin
+      If Index.Find(IndexKey(FileList[i].FileName), j) Then Begin
+        j := PtrInt(Index.Objects[j]);
+        If Result[j].FromLPI Or Result[j].FromFolder Then Result[j].Enabled := false;
       End;
     End;
   End;
+  Index.Free;
   // Sortieren der Liste Alphabetisch für Deterministische Ergebnisse ;)
   Quick(0, high(result));
 End;
 
-Function GetSearchPathList(RootFolder, LPIFile: String; PathList: TPathList
-  ): TPathList;
+Function GetSearchPathList(RootFolder, LPIFile: String; PathList: TPathList;
+  FolderPaths: TStrings): TPathList;
 Var
   sa: TStringArray;
-  i, cnt: Integer;
-  nf: String;
+  i, j, cnt, Given: Integer;
+  nf, fp: String;
+  found: Boolean;
 Begin
   // 1. die Händischen Übernehmen
   result := Nil;
   For i := 0 To high(PathList) Do Begin
-    If Not PathList[i].FromLPI Then Begin
+    If Not (PathList[i].FromLPI Or PathList[i].FromFolder) Then Begin
       setlength(result, length(result) + 1);
       result[high(result)].FromLPI := false;
       result[high(result)].Path := PathList[i].Path;
@@ -1124,13 +1271,32 @@ Begin
   End;
   // 2. die aus dem Projekt übernehmen, diese sind relativ zum .lpi File, nicht zum RootFolder
   nf := ConcatRelativePath(RootFolder, LPIFile);
-  If Not FileExists(nf) Then exit;
-  sa := GetSearchPathsFromLPIFile(nf);
-  cnt := length(result);
-  setlength(result, cnt + length(sa));
-  For i := 0 To high(sa) Do Begin
-    result[cnt + i].FromLPI := true;
-    result[cnt + i].Path := ConcatRelativePath(ExtractFilePath(nf), IncludeTrailingPathDelimiter(sa[i]));
+  If FileExists(nf) Then Begin
+    sa := GetSearchPathsFromLPIFile(nf);
+    cnt := length(result);
+    setlength(result, cnt + length(sa));
+    For i := 0 To high(sa) Do Begin
+      result[cnt + i].FromLPI := true;
+      result[cnt + i].Path := ConcatRelativePath(ExtractFilePath(nf), IncludeTrailingPathDelimiter(sa[i]));
+    End;
+  End;
+  // 3. Die Ordner in denen es Pascal Dateien gibt
+  If Not assigned(FolderPaths) Then exit;
+  Given := high(result);
+  For i := 0 To FolderPaths.Count - 1 Do Begin
+    fp := ResolveDots(IncludeTrailingPathDelimiter(FolderPaths[i]));
+    // Der Projektordner selbst wird sowieso immer durchsucht
+    found := CompareFilenames(ResolveDots(IncludeTrailingPathDelimiter(RootFolder)), fp) = 0;
+    For j := 0 To Given Do Begin
+      If CompareFilenames(ResolveDots(IncludeTrailingPathDelimiter(result[j].Path)), fp) = 0 Then Begin
+        found := true;
+        break;
+      End;
+    End;
+    If found Then Continue;
+    setlength(result, length(result) + 1);
+    result[high(result)].FromFolder := true;
+    result[high(result)].Path := IncludeTrailingPathDelimiter(FolderPaths[i]);
   End;
 End;
 
@@ -1157,6 +1323,7 @@ Begin
   // FFIles
   fFiles.LPISource := '';
   fFiles.RootFolder := '';
+  fFiles.ScanFolder := false;
   fFiles.Files := Nil;
   fCCColors.LevelGood := Default_CCLevelGood;
   fCCColors.ColorGood := Default_CCLevelGoodColor;
@@ -1171,6 +1338,19 @@ Begin
   ChartStatisticSettings.BoarderForAverageMostComplexFiles := Default_BoarderForAverageMostComplexFiles;
   FSearchPaths := Nil;
   setlength(fLineComments, 0);
+End;
+
+Procedure TProject.Assign(Const Source: TProject);
+Begin
+  fGeneral := Source.fGeneral;
+  fFiles := Source.fFiles;
+  fFiles.Files := copy(Source.fFiles.Files); // SetFiles ändert die Elemente direkt
+  FSearchPaths := copy(Source.FSearchPaths);
+  fLineComments := copy(Source.fLineComments);
+  fCCColors := Source.fCCColors;
+  ChartStatisticSettings := Source.ChartStatisticSettings;
+  fFilename := Source.fFilename;
+  fChanged := Source.fChanged;
 End;
 
 Procedure TProject.RemoveLineComment(aFilename: String; line: Integer);
@@ -1254,6 +1434,10 @@ Begin
       fFiles.Files[i].FromLPI := AValue[i].FromLPI;
       fChanged := true;
     End;
+    If fFiles.Files[i].FromFolder <> AValue[i].FromFolder Then Begin
+      fFiles.Files[i].FromFolder := AValue[i].FromFolder;
+      fChanged := true;
+    End;
   End;
 End;
 
@@ -1296,11 +1480,19 @@ Begin
   End;
 End;
 
+Procedure TProject.SetScanFolder(AValue: Boolean);
+Begin
+  If AValue <> fFiles.ScanFolder Then Begin
+    fChanged := true;
+    fFiles.ScanFolder := AValue;
+  End;
+End;
+
 Function TProject.LoadFromFile(aFilename: String): boolean;
 Var
   ini: TIniFile;
   cnt, i: Integer;
-  OSstring: String;
+  OSstring, RootFor: String;
 Begin
   result := false;
   Clear;
@@ -1335,17 +1527,20 @@ Begin
     fFiles.RootFolder := IncludeTrailingPathDelimiter(fFiles.RootFolder);
   End;
   fFiles.LPISource := FixPathDelims(ini.ReadString('Files', 'LPISource', ''));
+  fFiles.ScanFolder := ini.ReadBool('Files', 'ScanFolder', false);
   cnt := ini.readInteger('Files', 'Count', 0);
 
   (*
    * Check if Files exist, but Rootfolder is invalid
    *)
   fChanged := false;
-  If (cnt <> 0) Or (fFiles.LPISource <> '') Then Begin
+  If (cnt <> 0) Or (fFiles.LPISource <> '') Or fFiles.ScanFolder Then Begin
     If (fFiles.RootFolder = '') Or ((fFiles.RootFolder <> '') And Not DirectoryExistsUTF8(fFiles.RootFolder)) Then Begin
-      ShowMessage('The root folder of the loaded project "' + fGeneral.ProjectName + '" seems to be invalid, please select a correct root folder for: ' + fFiles.LPISource);
+      RootFor := fFiles.LPISource;
+      If RootFor = '' Then RootFor := fGeneral.ProjectName;
+      ShowMessage('The root folder of the loaded project "' + fGeneral.ProjectName + '" seems to be invalid, please select a correct root folder for: ' + RootFor);
       fFiles.RootFolder := '';
-      If SelectDirectory('Root folder for: ' + fFiles.LPISource, '', fFiles.RootFolder) Then Begin
+      If SelectDirectory('Root folder for: ' + RootFor, '', fFiles.RootFolder) Then Begin
         fFiles.RootFolder := IncludeTrailingPathDelimiter(fFiles.RootFolder);
         fChanged := true;
       End;
@@ -1357,6 +1552,7 @@ Begin
     ffiles.Files[i].FileName := FixPathDelims(ini.ReadString('Files', 'File' + inttostr(i), ''));
     ffiles.Files[i].Enabled := ini.ReadBool('Files', 'Enabled' + inttostr(i), false);
     ffiles.Files[i].FromLPI := ini.ReadBool('Files', 'FromLPI' + inttostr(i), false);
+    ffiles.Files[i].FromFolder := ini.ReadBool('Files', 'FromFolder' + inttostr(i), false);
   End;
 
   cnt := ini.readInteger('Files', 'SearchpathCount', 0);
@@ -1364,6 +1560,7 @@ Begin
   For i := 0 To high(FSearchPaths) Do Begin
     FSearchPaths[i].Path := FixPathDelims(ini.ReadString('Files', 'SearchPath' + inttostr(i), ''));
     FSearchPaths[i].FromLPI := false;
+    FSearchPaths[i].FromFolder := false;
   End;
 
   // LineComments
@@ -1416,20 +1613,22 @@ Begin
   If RootDarwin <> '' Then ini.WriteString('Files', 'RootFolderDarwin', RootDarwin);
   ini.WriteString('Files', 'RootFolder' + GetOSIdentiferString(), fFiles.RootFolder);
   ini.WriteString('Files', 'LPISource', fFiles.LPISource);
+  ini.WriteBool('Files', 'ScanFolder', fFiles.ScanFolder);
   cnt := 0;
   For i := 0 To high(fFiles.Files) Do Begin
-    If (fFiles.Files[i].FromLPI And (Not fFiles.Files[i].Enabled)) Or
-      (Not fFiles.Files[i].FromLPI) Then Begin
+    // Was beim Laden sowieso wieder gefunden wird muss nur gespeichert werden, wenn es abgeschaltet ist
+    If (Not (fFiles.Files[i].FromLPI Or fFiles.Files[i].FromFolder)) Or (Not fFiles.Files[i].Enabled) Then Begin
       ini.WriteString('Files', 'File' + inttostr(cnt), fFiles.Files[i].FileName);
       ini.WriteBool('Files', 'Enabled' + inttostr(cnt), fFiles.Files[i].Enabled);
       ini.WriteBool('Files', 'FromLPI' + inttostr(cnt), fFiles.Files[i].FromLPI);
+      If fFiles.Files[i].FromFolder Then ini.WriteBool('Files', 'FromFolder' + inttostr(cnt), true);
       inc(cnt);
     End;
   End;
   ini.WriteInteger('Files', 'Count', cnt);
   cnt := 0;
   For i := 0 To high(FSearchPaths) Do Begin
-    If Not FSearchPaths[i].FromLPI Then Begin
+    If Not (FSearchPaths[i].FromLPI Or FSearchPaths[i].FromFolder) Then Begin
       ini.WriteString('Files', 'SearchPath' + inttostr(cnt), FSearchPaths[i].Path);
       inc(cnt);
     End;
