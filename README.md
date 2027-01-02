@@ -10,9 +10,13 @@ These informations are:
 - Class hierarchy
 - Statistics like: lines of code, cyclomatic complexity ...
 - Callgraph of units, classes and methods
+- List of risks: where is the code hard to maintain, why, and what can be done
+- Report of everything as PDF (PDF/A-2b) or Markdown
 - Review support by code editing and comments
 
 ![Code_Line_Analysis](images/Preview_Line_Analysis.png)
+
+![Risks](images/fpc_understand_risks.png)
 
 The included source editor has a comment function. The created comments can be exported as .csv.
 
@@ -20,7 +24,7 @@ The included source editor has a comment function. The created comments can be e
 
 The program is mainly designed to work with Lazarus .lpi files, but it is not forced to use .lpi files, it can also analyze a folder with Pascal files.
 
-All statistics and analyses are exportable in .csv file format (except the unit dependency graph this is exported as image, the callgraph can be exported as both)
+The tables can be exported as .csv, the unit dependency graph and the charts as image (.svg or .png), the callgraph as both.
 
 ## How to compile ?
 
@@ -65,7 +69,7 @@ After changing the source code press F5 to read all files again, windows that ar
 ## How do i get to the calculated values ?
 
 1. Select nothing (= all) or as much units you want to get the calculations of
-2. Open the wanted calculation via the toolbar, the menu "Analyze", Ctrl + 1 .. 5, or by double clicking on one of the selected units
+2. Open the wanted calculation via the toolbar, the menu "Analyze", Ctrl + 1 .. 6, or by double clicking on one of the selected units
 
 | Analysis | Content |
 | --- | --- |
@@ -73,9 +77,32 @@ After changing the source code press F5 to read all files again, windows that ar
 | Classes | Class hierarchy |
 | Complexity | Cyclomatic complexity of each method |
 | Callgraph | Which unit / class / method calls which |
-| Charts | Overview of the most complex and largest methods and files |
+| Charts | Project map, size and complexity, the most complex and largest methods and files, coupling of the units, dependency matrix. A click on a title enlarges the chart |
+| Risks | The places that are hard to maintain, the worst first |
 
 The analysis windows do not block the graph, they can stay open side by side. Click on a column header to sort a table, double click a line (or press Enter) to open the code at this position.
+
+## Risks
+
+The list shows methods and units that are complex, large, used by many units or hardly commented, and units that use each other (cycles). It is a hint where changes easily cause errors, it does not find bugs or security holes. The limits are defined in the project settings (F4), page "Risks".
+
+A risk that is fine as it is can be accepted with a reason. It is then hidden until its level gets worse. The accepted risks are stored in the .fpu file and are listed in the report. Overloaded methods are distinguished by their order only, so an acceptance can move to another overload if a new one is added above it.
+
+## Report
+
+"File" -> "Create report" (Ctrl + P) writes all results into one document: summary, risks, dependencies, charts, and (if "Complete" is chosen) the details of each unit, the class hierarchy, the most called methods and the review comments.
+
+- PDF: PDF/A-2b for archives and document management systems, with bookmarks and links. All graphics are vector graphics, a large dependency graph gets its own large page.
+- Markdown: one .md file, the graphics are stored as .svg in a folder beside it.
+- Poster: the dependency graph in its real size on multiple A4 or A3 sheets to print and glue together, the first page shows the order of the sheets.
+
+The report can also be created from the command line, without any window (on Linux an X server is still needed, e.g. xvfb-run). The exit code is 0 if everything worked:
+
+```
+FPC_Understand <project> --report <file.pdf or file.md> [--short] [--poster <file.pdf>] [--a3]
+```
+
+`<project>` is a .fpu file, a .lpi file or a folder.
 
 ## Review comments
 
