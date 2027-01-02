@@ -472,6 +472,24 @@ object Form1: TForm1
       object MenuItem56: TMenuItem
         Caption = 'Recent projects'
       end
+      object MenuItem74: TMenuItem
+        Caption = 'Load last project at start'
+        object MenuItem75: TMenuItem
+          Caption = 'Ask'
+          RadioItem = True
+          OnClick = MenuItem75Click
+        end
+        object MenuItem76: TMenuItem
+          Caption = 'Always'
+          RadioItem = True
+          OnClick = MenuItem75Click
+        end
+        object MenuItem77: TMenuItem
+          Caption = 'Never'
+          RadioItem = True
+          OnClick = MenuItem75Click
+        end
+      end
       object Separator11: TMenuItem
         Caption = '-'
       end

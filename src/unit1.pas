@@ -96,6 +96,7 @@
 (*                      ADD: Callgraph with zoom, search and automatic layout *)
 (*                      ADD: Cancel, checks and explanations in the project   *)
 (*                           settings                                         *)
+(*                      ADD: Ask before loading the last project on startup   *)
 (*                      ADD: Import a folder with all its Pascal files        *)
 (*                      ADD: Read files parallel in background, show progress *)
 (*                           and allow to cancel                              *)
@@ -133,6 +134,8 @@ Const
   MaxRecentProjects = 8;
 
 Type
+
+  TLoadLastProject = (llAsk, llAlways, llNever); // Was beim Programmstart mit dem letzten Projekt passiert
 
   TAnalysis = (aStatistics, aClasses, aComplexity, aCallgraph, aCharts);
 
@@ -226,6 +229,10 @@ Type
     MenuItem71: TMenuItem;
     MenuItem72: TMenuItem;
     MenuItem73: TMenuItem;
+    MenuItem74: TMenuItem;
+    MenuItem75: TMenuItem;
+    MenuItem76: TMenuItem;
+    MenuItem77: TMenuItem;
     MenuItem8: TMenuItem;
     MenuItem9: TMenuItem;
     OpenDialog1: TOpenDialog;
@@ -353,6 +360,7 @@ Type
     Procedure MenuItem6Click(Sender: TObject);
     Procedure MenuItem72Click(Sender: TObject);
     Procedure MenuItem73Click(Sender: TObject);
+    Procedure MenuItem75Click(Sender: TObject);
     Procedure MenuItem8Click(Sender: TObject);
     Procedure MenuItem9Click(Sender: TObject);
     Procedure PopupMenu1Popup(Sender: TObject);
@@ -365,6 +373,7 @@ Type
     fProject: TProject;
     fFiles: TProjectFilesInfo;
     fUnitIndex: TStringList; // Die UnitNames aus fFiles in Kleinbuchstaben, Objects = Index in fFiles
+    fLoadLastProject: TLoadLastProject;
     fdefcaption: String;
     fProjectLoaded: Boolean; // False, so lange die Startseite zu sehen ist
     fProjectInfo: String; // Kurzübersicht über das Projekt für die Statuszeile
@@ -379,6 +388,8 @@ Type
     Procedure HideStartupInfo;
     Function StoreChanges(): Boolean; // Fragt ob nicht gespeicherte Änderungen gespeichert werden sollen, False wenn der User abgebrochen hat
     Procedure CloseProject; // Zurück zur Startseite
+    Function AskForLastProject(Const aFilename: String): Boolean; // True, wenn das Projekt beim Programmstart geladen werden soll
+    Procedure SetLoadLastProject(aValue: TLoadLastProject);
     Procedure ImportLPI(aFilename: String);
     Procedure ImportFolder(aFolder: String);
     Procedure SetFileInfos(Const aFiles: TProjectFilesInfo); // Der einzige Weg fFiles zu ändern
@@ -503,6 +514,12 @@ Begin
   ToolButton17.Down := MenuItem64.Checked;
   GraphBox1.HideIndirectEdges := MenuItem64.Checked;
   MenuItem66.Checked := IniPropStorage1.ReadBoolean('UnitList', true);
+  Case lowercase(IniPropStorage1.ReadString('LoadLastProject', '')) Of
+    'always': SetLoadLastProject(llAlways);
+    'never': SetLoadLastProject(llNever);
+  Else
+    SetLoadLastProject(llAsk);
+  End;
   LoadRecent;
   ShowStartupInfo;
   Application.AddOnIdleHandler(@OnIdle);
@@ -529,19 +546,57 @@ Begin
     If (Screen.CustomForms[i] <> self) And (Screen.CustomForms[i].BorderStyle = bsSizeable) Then RestoreWindowSize(Screen.CustomForms[i]);
   End;
   Form13.OnSaved := @OnCodeSaved;
-  lp := IniPropStorage1.ReadString('LastProject', '');
-  // Overrule last Project with a project that is passed as param.
+  // A project that is passed as param overrules the last project and is always loaded
   If ParamCount >= 1 Then Begin
     If ProjectExists(ParamStr(1)) Then Begin
-      lp := ParamStr(1);
-    End
-    Else Begin
-      showmessage('Error, could not find: ' + ParamStr(1));
+      LoadProject(ParamStr(1));
+      exit;
     End;
+    showmessage('Error, could not find: ' + ParamStr(1));
   End;
-  If (lp <> '') And ProjectExists(lp) Then Begin
+  lp := IniPropStorage1.ReadString('LastProject', '');
+  If (lp <> '') And ProjectExists(lp) And AskForLastProject(lp) Then Begin
     LoadProject(lp);
   End;
+End;
+
+Function TForm1.AskForLastProject(Const aFilename: String): Boolean;
+Var
+  Dialog: TTaskDialog;
+Begin
+  result := fLoadLastProject = llAlways;
+  If fLoadLastProject <> llAsk Then exit;
+  Dialog := TTaskDialog.Create(Nil);
+  Try
+    Dialog.Caption := 'FPC Understand';
+    Dialog.Title := 'Load the last project?';
+    Dialog.Text := aFilename + LineEnding + LineEnding + 'Large projects can take a while. All recent projects are also listed on the start page.';
+    Dialog.CommonButtons := [tcbYes, tcbNo];
+    Dialog.DefaultButton := tcbYes;
+    Dialog.MainIcon := tdiQuestion;
+    Dialog.Flags := [tfAllowDialogCancellation, tfPositionRelativeToWindow];
+    Dialog.VerificationText := 'Do not ask again (can be changed in the menu "File")';
+    If Not Dialog.Execute Then exit;
+    result := Dialog.ModalResult = mrYes;
+    // Wer den Dialog nur schließt hat sich nicht entschieden
+    If (tfVerificationFlagChecked In Dialog.Flags) And (Dialog.ModalResult In [mrYes, mrNo]) Then Begin
+      If result Then SetLoadLastProject(llAlways)
+      Else SetLoadLastProject(llNever);
+    End;
+  Finally
+    Dialog.Free;
+  End;
+End;
+
+Procedure TForm1.SetLoadLastProject(aValue: TLoadLastProject);
+Const
+  Names: Array[TLoadLastProject] Of String = ('ask', 'always', 'never');
+Begin
+  fLoadLastProject := aValue;
+  IniPropStorage1.WriteString('LoadLastProject', Names[aValue]);
+  MenuItem75.Checked := aValue = llAsk;
+  MenuItem76.Checked := aValue = llAlways;
+  MenuItem77.Checked := aValue = llNever;
 End;
 
 Procedure TForm1.FormDestroy(Sender: TObject);
@@ -1354,6 +1409,14 @@ Begin
   If SelectDirectoryDialog1.Execute And StoreChanges() Then Begin
     LoadProject(SelectDirectoryDialog1.FileName);
   End;
+End;
+
+Procedure TForm1.MenuItem75Click(Sender: TObject);
+Begin
+  // Load last project at start: ask / always / never
+  If Sender = MenuItem76 Then SetLoadLastProject(llAlways)
+  Else If Sender = MenuItem77 Then SetLoadLastProject(llNever)
+  Else SetLoadLastProject(llAsk);
 End;
 
 Procedure TForm1.MenuItem8Click(Sender: TObject);
