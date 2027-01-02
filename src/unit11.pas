@@ -59,6 +59,10 @@ Type
     fCells: Array Of TChartCell;
     fBuffer: TBitmap; // Das fertige Bild, damit beim Scrollen nicht neu gezeichnet werden muss
     fMousePos: TPoint;
+    fResizeTimer: TTimer; // Beim Ziehen am Fensterrand nicht jedes mal alles neu berechnen
+    fClientSize: TSize; // Dafür wurde fCells berechnet
+    fIgnoreDblClick: Boolean; // Der 1. Klick hat das Diagramm gewechselt, der 2. gehört noch dazu
+    Procedure ResizeTimerTimer(Sender: TObject);
     Procedure PaintBox1ShowHint(Sender: TObject; HintInfo: PHintInfo);
     Procedure ClearCells;
     Procedure CreateCells;
@@ -103,6 +107,12 @@ Begin
   fCells := Nil;
   fProject := Nil;
   fBuffer := TBitmap.Create;
+  fIgnoreDblClick := false;
+  fClientSize := Size(0, 0);
+  fResizeTimer := TTimer.Create(self);
+  fResizeTimer.Enabled := false;
+  fResizeTimer.Interval := 100;
+  fResizeTimer.OnTimer := @ResizeTimerTimer;
   PaintBox1.OnShowHint := @PaintBox1ShowHint; // Gibt es nicht im Objektinspektor
   ListBox1.Items.Add('Overview');
   For k In TChartKind Do ListBox1.Items.Add(ChartTitle(k));
@@ -163,6 +173,7 @@ Begin
   ClearCells;
   If Not assigned(fCharts) Then exit;
   aSize := Size(ScrollBox1.ClientWidth, ScrollBox1.ClientHeight);
+  fClientSize := aSize;
   If ListBox1.ItemIndex <= 0 Then Begin
     // Unterhalb einer gewissen Größe ist nichts mehr zu erkennen, dann lieber scrollen
     aSize.cx := max(aSize.cx, 900);
@@ -274,8 +285,12 @@ Begin
   // In der Übersicht öffnet ein Klick auf die Überschrift das Diagramm in groß
   fMousePos := Point(x, y);
   i := CellAt(x, y);
+  If Not (ssDouble In Shift) Then fIgnoreDblClick := false;
   If (Button = mbLeft) And (length(fCells) > 1) And (i <> -1) Then Begin
-    If y < fCells[i].Chart.Top Then ShowChart(ord(fCells[i].Kind) + 1);
+    If y < fCells[i].Chart.Top Then Begin
+      ShowChart(ord(fCells[i].Kind) + 1);
+      fIgnoreDblClick := true;
+    End;
   End;
 End;
 
@@ -283,6 +298,7 @@ Procedure TForm11.PaintBox1DblClick(Sender: TObject);
 Var
   Spot: THotSpot;
 Begin
+  If fIgnoreDblClick Then exit;
   If Not HotSpotAt(fMousePos.x, fMousePos.y, Spot) Then exit;
   If Spot.Filename = '' Then exit;
   If Spot.Line >= 0 Then Begin
@@ -317,7 +333,16 @@ End;
 
 Procedure TForm11.ScrollBox1Resize(Sender: TObject);
 Begin
-  CreateCells;
+  // Kommt auch aus CreateCells heraus, wenn die Scrollbalken erscheinen oder verschwinden
+  If Not assigned(fResizeTimer) Then exit;
+  fResizeTimer.Enabled := false;
+  fResizeTimer.Enabled := true;
+End;
+
+Procedure TForm11.ResizeTimerTimer(Sender: TObject);
+Begin
+  fResizeTimer.Enabled := false;
+  If (fClientSize.cx <> ScrollBox1.ClientWidth) Or (fClientSize.cy <> ScrollBox1.ClientHeight) Then CreateCells;
 End;
 
 Procedure TForm11.Button1Click(Sender: TObject);

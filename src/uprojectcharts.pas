@@ -238,7 +238,7 @@ End;
 Function TProjectCharts.Lines(aWidth, aHeight: Single): TDrawing;
 Var
   Code, Comment, Empty, Total: Int64;
-  y: Single;
+  y, Step: Single;
 
   Procedure Bar(Const aCaption: String; aValue: Int64; aColor: TColor);
   Var
@@ -249,7 +249,7 @@ Var
     w := (aWidth - 16) * min(1, aValue / max(1, Total));
     result.Rect(8, y + 12, aWidth - 8, y + 24, ColorGridLine, clNone, 1, 3);
     If w >= 1 Then result.Rect(8, y + 12, 8 + w, y + 24, aColor, clNone, 1, 3);
-    y := y + 46;
+    y := y + Step;
   End;
 
 Var
@@ -270,6 +270,7 @@ Begin
   result.Text(8, y, format('%.0n', [1.0 * Total]), 26, ColorText, daLeft, true);
   result.Text(8 + result.TextWidth(format('%.0n', [1.0 * Total]), 26, true) + 8, y + 5, format('lines in %d files', [length(fFiles)]), FontSize, ColorTextLight);
   y := y + 42;
+  Step := EnsureRange((aHeight - y - 14) / 3, 30, 46); // In der Übersicht ist wenig Platz
   Bar('Code', Code, ColorBar);
   Bar('Comment', Comment, ColorComment);
   Bar('Empty', Empty, clGray);
@@ -426,11 +427,16 @@ Var
   Function DirNode(Const aDir: String): Integer;
   Var
     k, p: Integer;
+    Parent, aName: String;
   Begin
     k := Dirs.IndexOf(aDir);
     If k <> -1 Then exit(PtrInt(Dirs.Objects[k]));
-    p := DirNode(ExtractFileDir(aDir)); // '' gibt es immer
-    result := NewNode(p, ExtractFileName(aDir), 0);
+    Parent := ExtractFileDir(aDir);
+    If Parent = aDir Then Parent := ''; // Anderes Laufwerk: über "D:\" gibt es nichts mehr
+    p := DirNode(Parent); // '' gibt es immer
+    aName := ExtractFileName(aDir);
+    If aName = '' Then aName := aDir;
+    result := NewNode(p, aName, 0);
     Nodes[result].IsGroup := true;
     Nodes[result].Color := $00EFEFEF;
     Nodes[result].Hint := aDir;
@@ -910,7 +916,7 @@ Begin
     ckTreemap: result := 'Area = lines, color = complexity';
     ckComplexMethods: result := format('Complexity greater than %d', [fProject.ChartStatisticSettings.BoarderForMostComplexFunction]);
     ckLargeMethods: result := format('More than %d lines', [fProject.ChartStatisticSettings.BoarderForLargestFunction]);
-    ckScatter: result := 'Every dot is a method, top right = large and complex';
+    ckScatter: result := 'Dot = method, top right = large and complex';
     ckComplexFiles: result := format('Average complexity > %d, color = worst method', [fProject.ChartStatisticSettings.BoarderForAverageMostComplexFiles]);
     ckLargeFiles: result := format('More than %d lines, color = worst method', [fProject.ChartStatisticSettings.BoarderForLargestFiles]);
     ckCoupling: result := 'Many users = changes affect many units';

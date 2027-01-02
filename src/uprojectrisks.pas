@@ -408,6 +408,7 @@ Begin
     Ids.CaseSensitive := true;
     Ids.UseLocale := false;
     Ids.Sorted := true;
+    CycleNames.UseLocale := false; // Die Id muss auf jedem OS die selbe sein
     CycleNames.Sorted := true;
     For i := 0 To high(AllFiles) Do Begin
       InScope[i] := Wanted.IndexOf(AllFiles[i].Filename) <> -1;
@@ -416,7 +417,7 @@ Begin
       // 1. Die Methoden
       Ids.Clear;
       For j := 0 To high(AllFiles[i].Methods) Do Begin
-        // Überladene Methoden haben den selben Namen
+        // Überladene Methoden haben den selben Namen und werden durchgezählt (der Parser kennt die Parameter nicht)
         Risk := CheckMethod(AllFiles[i], j, Project);
         Risk.Id := 'method|' + Key + '|' + lowercase(MethodFullName(AllFiles[i], j));
         k := Ids.IndexOf(Risk.Id);

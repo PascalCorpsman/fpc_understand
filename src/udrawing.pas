@@ -188,9 +188,17 @@ Var
   i: Integer;
 Begin
   result := aText;
-  UTF8FixBroken(result);
   For i := 1 To length(result) Do Begin
     If result[i] < ' ' Then result[i] := ' ';
+  End;
+  UTF8FixBroken(result); // Hört bei #0 auf, also erst danach
+  // Halbe UTF-16 Zeichen, U+FFFE und U+FFFF sind in XML verboten
+  For i := 1 To length(result) - 2 Do Begin
+    If ((result[i] = #$ED) And (result[i + 1] >= #$A0)) Or ((result[i] = #$EF) And (result[i + 1] = #$BF) And (result[i + 2] >= #$BE)) Then Begin
+      result[i] := '?';
+      result[i + 1] := '?';
+      result[i + 2] := '?';
+    End;
   End;
 End;
 
@@ -870,11 +878,21 @@ Begin
 End;
 
 Function TDrawing.ToBitmap(aZoom: Double): TBitmap;
+Const
+  MaxPixels = 150 * 1000 * 1000; // Braucht beim Zeichnen schon etwa 1,6 GB
 Begin
+  If (Width * aZoom) * (Height * aZoom) > MaxPixels Then Begin
+    Raise Exception.CreateFmt('The picture is too large for pixels (%.0f x %.0f), please save it as SVG.', [Width * aZoom, Height * aZoom]);
+  End;
   result := TBitmap.Create;
-  result.PixelFormat := pf24bit;
-  result.SetSize(max(1, ceil(Width * aZoom)), max(1, ceil(Height * aZoom)));
-  PaintTo(result.Canvas, Classes.Rect(0, 0, result.Width, result.Height), aZoom, point(0, 0));
+  Try
+    result.PixelFormat := pf24bit;
+    result.SetSize(max(1, ceil(Width * aZoom)), max(1, ceil(Height * aZoom)));
+    PaintTo(result.Canvas, Classes.Rect(0, 0, result.Width, result.Height), aZoom, point(0, 0));
+  Except
+    result.Free;
+    Raise;
+  End;
 End;
 
 Procedure TDrawing.SaveToPNG(Const aFilename: String; aZoom: Double);

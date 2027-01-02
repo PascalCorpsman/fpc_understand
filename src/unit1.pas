@@ -563,6 +563,7 @@ End;
 
 {$IFDEF Windows}
 Function AttachConsole(dwProcessId: DWORD): LongBool; stdcall; external 'kernel32.dll';
+Function GetStdHandle(nStdHandle: DWORD): THandle; stdcall; external 'kernel32.dll';
 {$ENDIF}
 
 Function IsReportMode: Boolean;
@@ -584,7 +585,8 @@ Begin
 {$IFDEF Windows}
   // Ein Programm mit Fenstern hat unter Windows erst mal keine Konsole
   If Not IsConsole Then Begin
-    If Not AttachConsole(DWORD(-1)) Then exit;
+    AttachConsole(DWORD(-1)); // Klappt nicht, wenn die Ausgabe umgeleitet ist oder es keine Konsole gibt
+    If (GetStdHandle(DWORD(-12)) = 0) Or (GetStdHandle(DWORD(-12)) = THandle(-1)) Then exit;
     IsConsole := true;
     SysInitStdIO;
   End;
@@ -2562,7 +2564,7 @@ Begin
   CloseAnalyses;
   HideStartupInfo;
   RememberProject(aFilename);
-  fProject.LoadFromFile(aFilename);
+  fProject.LoadFromFile(aFilename, IsReportMode());
   // Laden der der Knoten Informationen
   ini := TIniFile.Create(aFilename);
   GraphBox1.Graph.Clear;

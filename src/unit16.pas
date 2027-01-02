@@ -90,13 +90,21 @@ Begin
   SpinEdit1.Enabled := ComboBox1.Enabled;
   If Not assigned(fData.Graph) Then exit;
   Layout := CalcPosterLayout(fData.Graph, PosterSettings);
-  Label3.Caption := format('%d x %d = %d sheets', [Layout.Columns, Layout.Rows, Layout.Columns * Layout.Rows]);
+  If Layout.Columns * Layout.Rows = 1 Then Label3.Caption := '1 sheet'
+  Else Label3.Caption := format('%d x %d = %d sheets', [Layout.Columns, Layout.Rows, Layout.Columns * Layout.Rows]);
 End;
 
 Procedure TForm16.Button1Click(Sender: TObject);
 Var
   aPoster: String;
+  Layout: TPosterLayout;
 Begin
+  If ComboBox1.Enabled Then Begin
+    Layout := CalcPosterLayout(fData.Graph, PosterSettings);
+    If Layout.Columns * Layout.Rows > 100 Then Begin
+      If MessageDlg('Poster', format('The poster needs %d sheets, continue?', [Layout.Columns * Layout.Rows]), mtConfirmation, [mbYes, mbNo], 0) <> mrYes Then exit;
+    End;
+  End;
   If RadioGroup1.ItemIndex = 1 Then Begin
     SaveDialog1.Filter := 'Markdown|*.md';
     SaveDialog1.DefaultExt := '.md';

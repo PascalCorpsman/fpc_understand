@@ -139,18 +139,20 @@ Const
   LF = #10;
   Kappa = 0.5523; // Abstand der Kontrollpunkte damit eine Bezierkurve einen Viertelkreis ergibt
 
-Function FloatToPDF(aValue: Double): String;
+Function FloatToPDF(aValue: Double; aDigits: Integer = 3): String;
 Var
-  i: Int64;
+  i, Factor: Int64;
   Negative: Boolean;
 Begin
-  i := round(aValue * 1000);
+  Factor := 1;
+  For i := 1 To aDigits Do Factor := Factor * 10;
+  i := round(aValue * Factor);
   Negative := i < 0;
   i := abs(i);
-  result := inttostr(i Div 1000);
-  i := i Mod 1000;
+  result := inttostr(i Div Factor);
+  i := i Mod Factor;
   If i <> 0 Then Begin
-    result := result + '.' + format('%.3d', [i]);
+    result := result + '.' + format('%.*d', [aDigits, i]);
     While result[length(result)] = '0' Do setlength(result, length(result) - 1);
   End;
   If Negative Then result := '-' + result;
@@ -188,7 +190,10 @@ Begin
   result := StringReplace(result, '>', '&gt;', [rfReplaceAll]);
 End;
 
-Function FindFontFile(aBold: Boolean): String;
+(*
+ * Die in aSkip (weil nicht lesbar) werden übersprungen, '' = keine mehr da
+ *)
+Function FindFontFile(aBold: Boolean; aSkip: TStrings): String;
 Const
   Names: Array[0..3, Boolean] Of String = (
     ('arial.ttf', 'arialbd.ttf'),
@@ -201,7 +206,8 @@ Var
 {$IFNDEF Windows}
   Found: TStringList;
 {$ENDIF}
-  i, j: Integer;
+  i, j{$IFNDEF Windows}, k{$ENDIF}: Integer;
+  s: String;
 Begin
   result := '';
   Folders := TStringList.Create;
@@ -220,11 +226,14 @@ Begin
     For i := 0 To high(Names) Do Begin
       For j := 0 To Folders.Count - 1 Do Begin
         If Not DirectoryExistsUTF8(Folders[j]) Then Continue;
-        If FileExistsUTF8(AppendPathDelim(Folders[j]) + Names[i, aBold]) Then exit(AppendPathDelim(Folders[j]) + Names[i, aBold]);
+        s := AppendPathDelim(Folders[j]) + Names[i, aBold];
+        If FileExistsUTF8(s) And (aSkip.IndexOf(s) = -1) Then exit(s);
 {$IFNDEF Windows}
         Found := FindAllFiles(Folders[j], Names[i, aBold], true);
         Try
-          If Found.Count > 0 Then exit(Found[0]);
+          For k := 0 To Found.Count - 1 Do Begin
+            If aSkip.IndexOf(Found[k]) = -1 Then exit(Found[k]);
+          End;
         Finally
           Found.Free;
         End;
@@ -399,6 +408,14 @@ Begin
   result := Scale(U16(fHmtx + 4 * min(aGlyph, fMetricCount - 1)));
 End;
 
+(*
+ * Zeichen ohne Breite (BOM, unsichtbare Trenner), die meisten Schriften kennen sie nicht
+ *)
+Function IsInvisible(aChar: Cardinal): Boolean;
+Begin
+  result := (aChar = $FEFF) Or ((aChar >= $200B) And (aChar <= $200D));
+End;
+
 Function TPDFFont.TextWidth(Const aText: String; aSize: Single): Single;
 Var
   p: PChar;
@@ -410,10 +427,11 @@ Begin
   While p^ <> #0 Do Begin
     c := UTF8CodepointToUnicode(p, Len);
     If Len <= 0 Then break;
+    p := p + Len;
+    If IsInvisible(c) Then Continue;
     g := GlyphOf(c);
     If g = 0 Then g := GlyphOf(ord('?')); // Wie in Encode
     w := w + GlyphWidth(g);
-    p := p + Len;
   End;
   result := w * aSize / 1000;
 End;
@@ -429,6 +447,8 @@ Begin
   While p^ <> #0 Do Begin
     c := UTF8CodepointToUnicode(p, Len);
     If Len <= 0 Then break;
+    p := p + Len;
+    If IsInvisible(c) Then Continue;
     g := GlyphOf(c);
     If g = 0 Then Begin // PDF/A verbietet das "gibt es nicht" Zeichen
       c := ord('?');
@@ -436,7 +456,6 @@ Begin
     End;
     If fUsed[g] = 0 Then fUsed[g] := c;
     result := result + IntToHex(g, 4);
-    p := p + Len;
   End;
 End;
 
@@ -607,6 +626,7 @@ Constructor TPDFWriter.Create;
 Var
   b: Boolean;
   s: String;
+  Skip: TStringList;
 Begin
   Inherited Create;
   fPages := TObjectList.Create(true);
@@ -617,10 +637,21 @@ Begin
   fTargets.Sorted := true;
   fPage := Nil;
   fBookmarks := Nil;
-  For b In Boolean Do Begin
-    s := FindFontFile(b);
-    If s = '' Then Raise EPDFError.Create('Could not find a font for the PDF file, please install "Liberation Sans" or "DejaVu Sans".');
-    fFonts[b] := TPDFFont.Create(s);
+  Skip := TStringList.Create;
+  Try
+    For b In Boolean Do Begin
+      Repeat
+        s := FindFontFile(b, Skip);
+        If s = '' Then Raise EPDFError.Create('Could not find a font for the PDF file, please install "Liberation Sans" or "DejaVu Sans".');
+        Try
+          fFonts[b] := TPDFFont.Create(s);
+        Except
+          Skip.Add(s); // Beschädigt oder ein anderes Format, dann eben die nächste
+        End;
+      Until assigned(fFonts[b]);
+    End;
+  Finally
+    Skip.Free;
   End;
 End;
 
@@ -742,11 +773,15 @@ Var
   s: String;
   w, a, x, y, Stretch: Single;
   p: PDrawItem;
+  View: TDrawRect; // Der sichtbare Teil der Zeichnung
 Begin
+  View := DrawRect(-aLeft / aScale, -aTop / aScale, (fPage.Width - aLeft) / aScale, (fPage.Height - aTop) / aScale);
   // In der Zeichnung zeigt die y-Achse nach unten
-  Emit('q ' + FloatToPDF(aScale) + ' 0 0 ' + FloatToPDF(-aScale) + ' ' + PointToPDF(aLeft, fPage.Height - aTop) + 'cm');
+  Emit('q ' + FloatToPDF(aScale, 8) + ' 0 0 ' + FloatToPDF(-aScale, 8) + ' ' + PointToPDF(aLeft, fPage.Height - aTop) + 'cm');
   For i := 0 To aDrawing.Count - 1 Do Begin
     p := aDrawing.Items[i];
+    // Auf einem Blatt eines Posters ist nur ein kleiner Teil zu sehen
+    If (p^.Bounds.Right < View.Left) Or (p^.Bounds.Left > View.Right) Or (p^.Bounds.Bottom < View.Top) Or (p^.Bounds.Top > View.Bottom) Then Continue;
     If p^.Kind = dkText Then Begin
       w := fFonts[p^.Bold].TextWidth(p^.Text, p^.Size);
       // Die Zeichnung wurde mit der Schrift des Bildschirms ausgemessen, ist die hier breiter wird sie gestaucht

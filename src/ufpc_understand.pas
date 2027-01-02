@@ -192,7 +192,7 @@ Type
     Procedure RevokeRisk(Const aId: String);
     Property AcceptedRisks: TAcceptedRisks read fAcceptedRisks;
 
-    Function LoadFromFile(aFilename: String): boolean;
+    Function LoadFromFile(aFilename: String; aSilent: Boolean = false): boolean; // aSilent = Exception anstatt einer Rückfrage
     Procedure SaveToFile(aFilename: String);
     Procedure Change(); // Setzen des Changed Flags
     Procedure NotChanged(); // Löschen des Changed Flags
@@ -1556,7 +1556,7 @@ Begin
   End;
 End;
 
-Function TProject.LoadFromFile(aFilename: String): boolean;
+Function TProject.LoadFromFile(aFilename: String; aSilent: Boolean): boolean;
 Var
   ini: TIniFile;
   cnt, i: Integer;
@@ -1584,8 +1584,8 @@ Begin
   ChartStatisticSettings.BoarderForMostComplexFunction := ini.ReadInteger('ChartStatistiks', 'BoarderForMostComplexFunction', ChartStatisticSettings.BoarderForMostComplexFunction);
   ChartStatisticSettings.BoarderForAverageMostComplexFiles := ini.ReadInteger('ChartStatistiks', 'BoarderForAverageMostComplexFiles', ChartStatisticSettings.BoarderForAverageMostComplexFiles);
 
-  // Bis Version 0.36 waren die Farben nicht nach Risiko geordnet, wer sie nie geändert hat bekommt die neuen
-  If (fCCColors.ColorGood = clGreen) And (fCCColors.ColorModerate = clYellow) And
+  // Bis Version 0.36 (ohne Risks) waren die Farben nicht nach Risiko geordnet, wer sie nie geändert hat bekommt die neuen
+  If Not ini.SectionExists('Risks') And (fCCColors.ColorGood = clGreen) And (fCCColors.ColorModerate = clYellow) And
     (fCCColors.ColorComplex = clMaroon) And (fCCColors.ColorUnstable = clRed) Then Begin
     fCCColors.ColorGood := Default_CCLevelGoodColor;
     fCCColors.ColorModerate := Default_CCLevelModerateColor;
@@ -1628,6 +1628,10 @@ Begin
     If (fFiles.RootFolder = '') Or ((fFiles.RootFolder <> '') And Not DirectoryExistsUTF8(fFiles.RootFolder)) Then Begin
       RootFor := fFiles.LPISource;
       If RootFor = '' Then RootFor := fGeneral.ProjectName;
+      If aSilent Then Begin
+        ini.Free;
+        Raise Exception.Create('The root folder of the project does not exist: ' + fFiles.RootFolder);
+      End;
       ShowMessage('The root folder of the loaded project "' + fGeneral.ProjectName + '" seems to be invalid, please select a correct root folder for: ' + RootFor);
       fFiles.RootFolder := '';
       If SelectDirectory('Root folder for: ' + RootFor, '', fFiles.RootFolder) Then Begin

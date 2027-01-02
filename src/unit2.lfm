@@ -582,7 +582,7 @@ object Form2: TForm2
         Height = 15
         Top = 188
         Width = 320
-        Caption = 'Complex code in a unit with less comment lines than (percent):'
+        Caption = 'Complex code in a unit with less comments than (%):'
       end
       object Edit13: TEdit
         Left = 420

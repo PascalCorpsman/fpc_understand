@@ -301,6 +301,18 @@ End;
 
 Procedure TMarkdownWriter.Drawing(Const aDrawing: TDrawing;
   Const aCaption: String; aFree: Boolean);
+
+  Function URL(Const aText: String): String; // Nur was im Verweis eine eigene Bedeutung hat
+  Var
+    c: Char;
+  Begin
+    result := '';
+    For c In aText Do Begin
+      If c In ['%', '#', '?', '<', '>', '\'] Then result := result + '%' + IntToHex(ord(c), 2)
+      Else result := result + c;
+    End;
+  End;
+
 Var
   Folder, aName: String;
 Begin
@@ -310,7 +322,7 @@ Begin
     inc(fImageCount);
     aName := format('image%.2d.svg', [fImageCount]);
     aDrawing.SaveToSVG(ExtractFilePath(fFilename) + Folder + PathDelim + aName);
-    fText.Add('![' + Escape(aCaption) + '](<' + Folder + '/' + aName + '>)');
+    fText.Add('![' + Escape(aCaption) + '](<' + URL(Folder) + '/' + aName + '>)');
     fText.Add('');
     fText.Add('*' + Escape(aCaption) + '*');
     fText.Add('');
@@ -320,8 +332,24 @@ Begin
 End;
 
 Procedure TMarkdownWriter.Finish;
+Var
+  s: String;
 Begin
   fText.SaveToFile(fFilename);
+  // Was ein früherer, längerer Bericht an Bildern übrig gelassen hat
+  Repeat
+    inc(fImageCount);
+    s := ExtractFilePath(fFilename) + ExtractFileNameOnly(fFilename) + '_files' + PathDelim + format('image%.2d.svg', [fImageCount]);
+  Until Not (FileExistsUTF8(s) And DeleteFileUTF8(s));
+End;
+
+Function Shorten(aPDF: TPDFWriter; Const aText: String; aWidth, aSize: Single; aBold: Boolean): String;
+Begin
+  result := aText;
+  If UTF8Length(result) > 500 Then result := UTF8Copy(result, 1, 500) + '..';
+  While (aPDF.TextWidth(result, aSize, aBold) > aWidth) And (UTF8Length(result) > 3) Do Begin
+    result := UTF8Copy(result, 1, UTF8Length(result) - 3) + '..';
+  End;
 End;
 
 { TPDFReportWriter }
@@ -366,7 +394,7 @@ Function TPDFReportWriter.Wrap(Const aText: String; aWidth, aSize: Single;
 
 Var
   Parts: TStringList;
-  i, n, j: Integer;
+  i, n, j, k, m: Integer;
   Row, aWord, Rest: String;
 Begin
   result := Nil;
@@ -392,8 +420,13 @@ Begin
           Row := '';
           // Zu lange Wörter (Dateinamen) hart umbrechen
           While (fPDF.TextWidth(TrimRight(aWord), aSize, aBold) > aWidth) And (UTF8Length(aWord) > 1) Do Begin
-            j := UTF8Length(aWord) - 1;
-            While (j > 1) And (fPDF.TextWidth(UTF8Copy(aWord, 1, j), aSize, aBold) > aWidth) Do dec(j);
+            j := 1; // So viele Zeichen passen, mindestens eines
+            k := UTF8Length(aWord) - 1;
+            While j < k Do Begin
+              m := (j + k + 1) Div 2;
+              If fPDF.TextWidth(UTF8Copy(aWord, 1, m), aSize, aBold) > aWidth Then k := m - 1
+              Else j := m;
+            End;
             AddLine(UTF8Copy(aWord, 1, j));
             UTF8Delete(aWord, 1, j);
           End;
@@ -419,7 +452,7 @@ Begin
   fPDF.FillRect(0, 0, A4Width, 12, ColorHeading);
   y := 200;
   Rows := Wrap(aTitle, A4Width - 2 * MarginX, 30, true);
-  For i := 0 To high(Rows) Do Begin
+  For i := 0 To min(high(Rows), 7) Do Begin
     fPDF.Text(MarginX, y, Rows[i], 30, true, ColorHeading);
     y := y + 36;
   End;
@@ -512,6 +545,15 @@ Var
   Widths: Array Of Single;
   aBox: Single;
 
+  Function CellWidth(Const aText: String): Single; // Die breiteste Zeile
+  Var
+    s: String;
+  Begin
+    If pos(#10, aText) = 0 Then exit(fPDF.TextWidth(aText, aSize));
+    result := 0;
+    For s In aText.Split([#10]) Do result := max(result, fPDF.TextWidth(TrimRight(s), aSize));
+  End;
+
   Procedure CalcWidths;
   Var
     i, j: Integer;
@@ -525,7 +567,7 @@ Var
     Sum := 0;
     For j := 0 To high(Widths) Do Begin
       Widths[j] := fPDF.TextWidth(aTable.Captions[j], aSize, true);
-      For i := 0 To aTable.RowCount - 1 Do Widths[j] := max(Widths[j], fPDF.TextWidth(aTable.Rows[i].Cells[j], aSize));
+      For i := 0 To aTable.RowCount - 1 Do Widths[j] := max(Widths[j], CellWidth(aTable.Rows[i].Cells[j]));
       If j = 0 Then Widths[j] := Widths[j] + aBox;
       Widths[j] := Widths[j] + 2 * PadX + 1;
       Sum := Sum + Widths[j];
@@ -536,6 +578,7 @@ Var
     Limit := Avail / length(Widths);
     LongSum := 0;
     For j := 0 To high(Widths) Do Begin
+      Widths[j] := min(Widths[j], 3 * (A4Width - 2 * MarginX)); // Ein einzelner Roman soll die anderen nicht erdrücken
       If Widths[j] <= Limit Then Avail := Avail - Widths[j]
       Else LongSum := LongSum + sqrt(Widths[j]); // Sonst bekommt eine sehr lange Spalte den ganzen Platz
     End;
@@ -710,10 +753,7 @@ Begin
     s := inttostr(aPage);
     w := fPDF.TextWidth(s, 9.5, b);
     fPDF.Text(A4Width - MarginX - w, y + 9.5, s, 9.5, b, ColorText);
-    aCaption := fHeadings[i].Caption;
-    While (fPDF.TextWidth(aCaption, 9.5, b) > A4Width - MarginX - 40 - x) And (UTF8Length(aCaption) > 3) Do Begin
-      aCaption := UTF8Copy(aCaption, 1, UTF8Length(aCaption) - 3) + '..';
-    End;
+    aCaption := Shorten(fPDF, fHeadings[i].Caption, A4Width - MarginX - 40 - x, 9.5, b);
     fPDF.Text(x, y + 9.5, aCaption, 9.5, b, ColorText);
     fPDF.AddLink(x, y, A4Width - MarginX, y + RowHeight, fHeadings[i].Target);
     y := y + RowHeight;
@@ -736,7 +776,7 @@ Begin
     p := fPDF.Pages[i];
     fPDF.SelectPage(p);
     fPDF.Line(MarginX, p.Height - 40, p.Width - MarginX, p.Height - 40, ColorGridLine);
-    fPDF.Text(MarginX, p.Height - 28, fTitle, 8, false, ColorTextLight);
+    fPDF.Text(MarginX, p.Height - 28, Shorten(fPDF, fTitle, p.Width - 2 * MarginX - 60, 8, false), 8, false, ColorTextLight);
     s := format('%d / %d', [i + 1, fPDF.PageCount]);
     fPDF.Text(p.Width - MarginX - fPDF.TextWidth(s, 8), p.Height - 28, s, 8, false, ColorTextLight);
   End;
@@ -769,6 +809,7 @@ Var
   i: Integer;
 Begin
   result := '';
+  If aFolder = '' Then exit; // Wäre sonst das aktuelle Verzeichnis
   Try
     aFolder := ChompPathDelim(ExpandFileNameUTF8(aFolder));
     While Not (DirectoryExistsUTF8(aFolder + PathDelim + '.git') Or FileExistsUTF8(aFolder + PathDelim + '.git')) Do Begin
@@ -801,7 +842,8 @@ Begin
       End;
     End;
     result := copy(result, 1, 12);
-    If result <> '' Then result := result + ' (' + ExtractFileName(SetDirSeparators(Ref)) + ')';
+    If copy(Ref, 1, 11) = 'refs/heads/' Then delete(Ref, 1, 11);
+    If result <> '' Then result := result + ' (' + Ref + ')';
   Except
     result := ''; // Der Bericht geht auch ohne
   End;
@@ -1172,6 +1214,7 @@ Begin
       End;
     End;
   End;
+  If CalledBy[Order[0]] = 0 Then exit; // Alle rufen nur sich selbst auf
   fWriter.Heading(1, 'Most called methods');
   fWriter.Paragraph('A change of these methods affects many others. The calls are an estimation: function pointers are not evaluated, and methods with the same name can not always be distinguished.');
   t := TReportTable.Create(['Method', 'Unit', '>Called by']);
@@ -1347,7 +1390,7 @@ Begin
     // 1. Der Klebeplan
     If Layout.Columns * Layout.Rows > 1 Then Begin
       PDF.AddPage(A4Width, A4Height);
-      PDF.Text(MarginX, MarginTop + 19, aTitle, 19, true, ColorHeading);
+      PDF.Text(MarginX, MarginTop + 19, Shorten(PDF, aTitle, A4Width - 2 * MarginX, 19, true), 19, true, ColorHeading);
       PDF.Text(MarginX, MarginTop + 44, format('%d sheets, %d columns x %d rows. Print with 100%% ("actual size"), not with "fit to page".', [Layout.Columns * Layout.Rows, Layout.Columns, Layout.Rows]), 9.5, false, ColorText);
       PDF.Text(MarginX, MarginTop + 58, 'Cut each sheet at the marks on its left and top side, then glue it onto the 1 cm overlap of its neighbor.', 9.5, false, ColorText);
       l := MarginX;
@@ -1384,7 +1427,7 @@ Begin
         If i < Layout.Columns - 1 Then PDF.Line(l + sx, t - MarkLength, l + sx, t, ColorTextLight, 0.5, true);
         If j < Layout.Rows - 1 Then PDF.Line(l - MarkLength, t + sy, l, t + sy, ColorTextLight, 0.5, true);
         aName := SheetName(i, j);
-        PDF.Text(l + 20, h - 14, aName + ' - ' + aTitle, 8, false, ColorTextLight);
+        PDF.Text(l + 20, h - 14, Shorten(PDF, aName + ' - ' + aTitle, r - l - 40, 8, false), 8, false, ColorTextLight);
         PDF.AddTarget(aName, 0);
         PDF.AddBookmark(0, aName, aName);
       End;
