@@ -10,6 +10,7 @@ object Form2: TForm2
   ShowHint = True
   LCLVersion = '3.99.0.0'
   OnCreate = FormCreate
+  OnDestroy = FormDestroy
   object PageControl1: TPageControl
     Left = 0
     Height = 584
@@ -200,7 +201,7 @@ object Form2: TForm2
       object Label3: TLabel
         Left = 8
         Height = 15
-        Top = 76
+        Top = 102
         Width = 90
         Caption = 'Files to analyze:'
       end
@@ -210,12 +211,12 @@ object Form2: TForm2
         Left = 664
         Height = 25
         Hint = 'Add source files that are not part of the .lpi file'
-        Top = 96
+        Top = 122
         Width = 112
         Anchors = [akTop, akRight]
         BorderSpacing.Right = 8
         Caption = 'Add files ..'
-        TabOrder = 5
+        TabOrder = 6
         OnClick = Button3Click
       end
       object Button4: TButton
@@ -223,13 +224,13 @@ object Form2: TForm2
         AnchorSideRight.Side = asrBottom
         Left = 664
         Height = 25
-        Hint = 'Remove the selected file, files of the .lpi file can only be disabled'
-        Top = 128
+        Hint = 'Remove the selected file, files of the .lpi file or the root folder can only be disabled'
+        Top = 154
         Width = 112
         Anchors = [akTop, akRight]
         BorderSpacing.Right = 8
         Caption = 'Remove file'
-        TabOrder = 6
+        TabOrder = 7
         OnClick = Button4Click
       end
       object Button11: TButton
@@ -238,12 +239,12 @@ object Form2: TForm2
         Left = 664
         Height = 25
         Hint = 'Analyze all files'
-        Top = 176
+        Top = 202
         Width = 112
         Anchors = [akTop, akRight]
         BorderSpacing.Right = 8
         Caption = 'Check all'
-        TabOrder = 7
+        TabOrder = 8
         OnClick = Button11Click
       end
       object Button12: TButton
@@ -252,12 +253,12 @@ object Form2: TForm2
         Left = 664
         Height = 25
         Hint = 'Uncheck all files, e.g. to analyze only a few of them'
-        Top = 208
+        Top = 234
         Width = 112
         Anchors = [akTop, akRight]
         BorderSpacing.Right = 8
         Caption = 'Uncheck all'
-        TabOrder = 8
+        TabOrder = 9
         OnClick = Button11Click
       end
       object Label4: TLabel
@@ -303,21 +304,31 @@ object Form2: TForm2
         AnchorSideRight.Control = Button3
         AnchorSideBottom.Control = Label15
         Left = 8
-        Height = 363
-        Top = 96
+        Height = 337
+        Top = 122
         Width = 648
         Anchors = [akTop, akLeft, akRight, akBottom]
         BorderSpacing.Right = 8
         BorderSpacing.Bottom = 8
         ItemHeight = 0
-        TabOrder = 4
+        TabOrder = 5
         OnClickCheck = CheckListBox1ClickCheck
+      end
+      object CheckBox1: TCheckBox
+        Left = 8
+        Height = 19
+        Hint = 'New files are found automatically each time the project is read'
+        Top = 73
+        Width = 330
+        Caption = 'Use all Pascal files of the root folder and its subfolders'
+        TabOrder = 4
+        OnChange = CheckBox1Change
       end
       object Button6: TButton
         AnchorSideRight.Control = Button7
         Left = 544
         Height = 25
-        Hint = 'Do not use a .lpi file any longer, only the files added by hand are left'
+        Hint = 'Do not use a .lpi file any longer'
         Top = 40
         Width = 112
         Anchors = [akTop, akRight]
@@ -362,7 +373,7 @@ object Form2: TForm2
         BorderSpacing.Right = 8
         BorderSpacing.Bottom = 8
         ItemHeight = 0
-        TabOrder = 9
+        TabOrder = 10
       end
       object Button8: TButton
         AnchorSideTop.Control = ListBox1
@@ -376,7 +387,7 @@ object Form2: TForm2
         Anchors = [akTop, akRight]
         BorderSpacing.Right = 8
         Caption = 'Add path ..'
-        TabOrder = 10
+        TabOrder = 11
         OnClick = Button8Click
       end
       object Button9: TButton
@@ -392,7 +403,7 @@ object Form2: TForm2
         Anchors = [akRight, akBottom]
         BorderSpacing.Right = 8
         Caption = 'Remove path'
-        TabOrder = 11
+        TabOrder = 12
         OnClick = Button9Click
       end
     end
@@ -474,6 +485,116 @@ object Form2: TForm2
         NumbersOnly = True
         TabOrder = 2
         Text = 'Edit8'
+      end
+    end
+    object TabSheet4: TTabSheet
+      Caption = 'Risks'
+      ClientHeight = 582
+      ClientWidth = 784
+      object Label25: TLabel
+        Left = 8
+        Height = 32
+        Top = 16
+        Width = 764
+        Anchors = [akTop, akLeft, akRight]
+        AutoSize = False
+        Caption = 'What is listed in "Analyze" -> "Show risks". A method with a high or very high complexity (limits see "General") is always a risk.'
+        WordWrap = True
+      end
+      object Label20: TLabel
+        Left = 8
+        Height = 15
+        Top = 60
+        Width = 320
+        Caption = 'A method has more lines than:'
+      end
+      object Edit9: TEdit
+        Left = 420
+        Height = 23
+        Hint = 'Default: 100, more than three times as much is a high risk'
+        Top = 56
+        Width = 80
+        NumbersOnly = True
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 0
+        Text = 'Edit9'
+      end
+      object Label21: TLabel
+        Left = 8
+        Height = 15
+        Top = 92
+        Width = 320
+        Caption = 'A unit has more lines than:'
+      end
+      object Edit10: TEdit
+        Left = 420
+        Height = 23
+        Hint = 'Default: 2000, more than twice as much is a high risk'
+        Top = 88
+        Width = 80
+        NumbersOnly = True
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 1
+        Text = 'Edit10'
+      end
+      object Label22: TLabel
+        Left = 8
+        Height = 15
+        Top = 124
+        Width = 320
+        Caption = 'A unit has more methods than:'
+      end
+      object Edit11: TEdit
+        Left = 420
+        Height = 23
+        Hint = 'Default: 100'
+        Top = 120
+        Width = 80
+        NumbersOnly = True
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 2
+        Text = 'Edit11'
+      end
+      object Label23: TLabel
+        Left = 8
+        Height = 15
+        Top = 156
+        Width = 320
+        Caption = 'Complex code in a unit that is used by at least ... units:'
+      end
+      object Edit12: TEdit
+        Left = 420
+        Height = 23
+        Hint = 'Default: 10'
+        Top = 152
+        Width = 80
+        NumbersOnly = True
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 3
+        Text = 'Edit12'
+      end
+      object Label24: TLabel
+        Left = 8
+        Height = 15
+        Top = 188
+        Width = 320
+        Caption = 'Complex code in a unit with less comments than (%):'
+      end
+      object Edit13: TEdit
+        Left = 420
+        Height = 23
+        Hint = 'Default: 5'
+        Top = 184
+        Width = 80
+        NumbersOnly = True
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 4
+        Text = 'Edit13'
       end
     end
   end

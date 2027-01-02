@@ -85,6 +85,8 @@ Type
     Lookback: Array[0..LookbackCnt - 1] Of TToken;
   End;
 
+  TCheckCanceledEvent = Function(): Boolean Of Object;
+
   { TFPCParser }
 
   TFPCParser = Class
@@ -116,6 +118,8 @@ Type
     SkipDepth: integer; // <> 0, wenn der Teil zwischen {$ELSE} und {$ENDIF} übersprungen wird
     fLastError: String;
     fSearchpaths: TStringlist; // Temporäre Liste die Während ParseFile zum auflösen von Dateipfaden genutzt wird
+    fIncludeCache: TStringList; // "Name=Datei" der bereits in den Suchpfaden gesuchten Include Dateien, auch der nicht gefundenen
+    fIncludeCachePaths: String; // Die Suchpfade zu denen fIncludeCache gehört
     Procedure OnHandleToken(Sender: TObject; Const Token: TToken);
     Procedure AddClassToClassList(Const aToken: TToken);
     Procedure AddInterfaceToClassList(Const aToken: TToken);
@@ -128,9 +132,13 @@ Type
 
     Function OnResolveFileRequest(Sender: TObject; aFilename: String): String;
   public
+    OnCheckCanceled: TCheckCanceledEvent; // Optional, bei True wird die Suche nach Include Dateien abgebrochen (das Ergebnis ist dann unbrauchbar)
+
     Property ProcInfos: TProcInfos read Infos;
     Property FileInfo: TFileInfo read fFileInfo;
     Property LastError: String read fLastError; // Die Fehlermeldung, wenn ParseFile False zurück gibt
+    Constructor Create(); virtual;
+    Destructor Destroy(); override;
     Function ParseFile(aFilename: String; Searchpaths: TStringlist): Boolean;
   End;
 
@@ -141,6 +149,21 @@ Uses FileUtil, LazFileUtils, math;
 Procedure Nop(); // Nur zum Debuggen
 Begin
 
+End;
+
+Constructor TFPCParser.Create();
+Begin
+  Inherited Create();
+  fIncludeCache := TStringList.Create;
+  fIncludeCache.CaseSensitive := true;
+  fIncludeCache.UseLocale := false;
+  fIncludeCache.Sorted := true;
+End;
+
+Destructor TFPCParser.Destroy();
+Begin
+  fIncludeCache.Free;
+  Inherited Destroy;
 End;
 
 Procedure TFPCParser.OnHandleToken(Sender: TObject; Const Token: TToken);
@@ -181,7 +204,7 @@ Begin
     aProcInfo.IdentifierList[aProcInfo.IdentifierListCnt] := Token.Value;
     inc(aProcInfo.IdentifierListCnt);
     If aProcInfo.IdentifierListCnt > high(aProcInfo.IdentifierList) Then Begin
-      setlength(aProcInfo.IdentifierList, high(aProcInfo.IdentifierList) + 1025);
+      setlength(aProcInfo.IdentifierList, 2 * length(aProcInfo.IdentifierList));
     End;
   End;
   If SkipDepth > 0 Then exit;
@@ -234,7 +257,8 @@ Begin
             aProcInfo.Filename := Filename;
             aProcInfo.Method := Token.Value;
             aProcInfo.IdentifierListCnt := 0;
-            setlength(aProcInfo.IdentifierList, 1024);
+            aProcInfo.IdentifierList := Nil; // Die alte Liste gehört der letzten Methode
+            setlength(aProcInfo.IdentifierList, 16);
             InCaseCounter := 0;
             NameDepth := 0;
           End;
@@ -631,15 +655,26 @@ Function TFPCParser.OnResolveFileRequest(Sender: TObject; aFilename: String
 
 Var
   i: Integer;
+  key: String;
 Begin
   aFilename := GetForcedPathDelims(aFilename);
   // Der Compiler sucht auch zuerst im Verzeichnis der Datei die das {$I ..} beinhaltet
   result := FindIn(ExtractFilePath(Filename));
   If (result <> '') Or (Not assigned(fSearchpaths)) Then exit;
-  For i := 0 To fSearchpaths.Count - 1 Do Begin
-    result := FindIn(fSearchpaths[i]);
-    If result <> '' Then exit;
+  // Die Suche in den Suchpfaden hängt nur vom Namen ab, bei vielen Ordnern würde sie sonst länger dauern als das Parsen
+  key := aFilename + '=';
+  fIncludeCache.Find(key, i);
+  If (i < fIncludeCache.Count) And (copy(fIncludeCache[i], 1, length(key)) = key) Then Begin
+    result := copy(fIncludeCache[i], length(key) + 1, length(fIncludeCache[i]));
+    exit;
   End;
+  For i := 0 To fSearchpaths.Count - 1 Do Begin
+    // Bei vielen Suchpfaden auf einem langsamen Laufwerk dauert das mehrere Sekunden
+    If assigned(OnCheckCanceled) And OnCheckCanceled() Then exit;
+    result := FindIn(fSearchpaths[i]);
+    If result <> '' Then break;
+  End;
+  fIncludeCache.Add(key + result);
 End;
 
 Function TFPCParser.ParseFile(aFilename: String; Searchpaths: TStringlist
@@ -657,6 +692,10 @@ Begin
   fFileInfo.aUses := Nil;
   fFileInfo.aImplementationUses := Nil;
   fSearchpaths := Searchpaths;
+  If assigned(Searchpaths) And (Searchpaths.Text <> fIncludeCachePaths) Then Begin
+    fIncludeCache.Clear;
+    fIncludeCachePaths := Searchpaths.Text;
+  End;
   fLastError := '';
   ParseFunctionBody := false;
   UsesMerge := false;

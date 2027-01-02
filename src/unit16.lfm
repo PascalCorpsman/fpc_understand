@@ -1,0 +1,148 @@
+object Form16: TForm16
+  Left = 400
+  Height = 372
+  Top = 200
+  Width = 440
+  BorderStyle = bsDialog
+  Caption = 'Form16'
+  ClientHeight = 372
+  ClientWidth = 440
+  OnCreate = FormCreate
+  Position = poOwnerFormCenter
+  LCLVersion = '4.99.0.0'
+  object RadioGroup1: TRadioGroup
+    Left = 12
+    Height = 84
+    Top = 12
+    Width = 416
+    Anchors = [akTop, akLeft, akRight]
+    AutoFill = True
+    Caption = 'Format'
+    ChildSizing.LeftRightSpacing = 8
+    ChildSizing.EnlargeHorizontal = crsHomogenousChildResize
+    ChildSizing.EnlargeVertical = crsHomogenousChildResize
+    ChildSizing.ShrinkHorizontal = crsScaleChilds
+    ChildSizing.ShrinkVertical = crsScaleChilds
+    ChildSizing.Layout = cclLeftToRightThenTopToBottom
+    ChildSizing.ControlsPerLine = 1
+    Items.Strings = (
+      'PDF (PDF/A-2b, for archives and printing)'
+      'Markdown, the graphics are stored as SVG beside it'
+    )
+    TabOrder = 0
+  end
+  object RadioGroup2: TRadioGroup
+    Left = 12
+    Height = 84
+    Top = 104
+    Width = 416
+    Anchors = [akTop, akLeft, akRight]
+    AutoFill = True
+    Caption = 'Content'
+    ChildSizing.LeftRightSpacing = 8
+    ChildSizing.EnlargeHorizontal = crsHomogenousChildResize
+    ChildSizing.EnlargeVertical = crsHomogenousChildResize
+    ChildSizing.ShrinkHorizontal = crsScaleChilds
+    ChildSizing.ShrinkVertical = crsScaleChilds
+    ChildSizing.Layout = cclLeftToRightThenTopToBottom
+    ChildSizing.ControlsPerLine = 1
+    Items.Strings = (
+      'Complete (with units, methods and classes)'
+      'Short (summary, risks, dependencies and charts)'
+    )
+    TabOrder = 1
+  end
+  object GroupBox1: TGroupBox
+    Left = 12
+    Height = 120
+    Top = 196
+    Width = 416
+    Anchors = [akTop, akLeft, akRight]
+    Caption = 'Printing the dependency graph'
+    ClientHeight = 100
+    ClientWidth = 412
+    TabOrder = 2
+    object CheckBox1: TCheckBox
+      Left = 8
+      Height = 21
+      Top = 4
+      Width = 320
+      Caption = 'Also create a poster to glue together (PDF)'
+      OnChange = CheckBox1Change
+      TabOrder = 0
+    end
+    object Label1: TLabel
+      Left = 8
+      Height = 15
+      Top = 40
+      Width = 32
+      Caption = 'Paper'
+    end
+    object ComboBox1: TComboBox
+      Left = 64
+      Height = 23
+      Top = 36
+      Width = 80
+      ItemHeight = 15
+      Items.Strings = (
+        'A4'
+        'A3'
+      )
+      OnChange = CheckBox1Change
+      Style = csDropDownList
+      TabOrder = 1
+    end
+    object Label2: TLabel
+      Left = 164
+      Height = 15
+      Top = 40
+      Width = 50
+      Caption = 'Size in %'
+    end
+    object SpinEdit1: TSpinEdit
+      Left = 232
+      Height = 23
+      Top = 36
+      Width = 80
+      MaxValue = 400
+      MinValue = 20
+      OnChange = CheckBox1Change
+      TabOrder = 2
+      Value = 100
+    end
+    object Label3: TLabel
+      Left = 8
+      Height = 15
+      Top = 72
+      Width = 34
+      Caption = 'Label3'
+    end
+  end
+  object Button1: TButton
+    Left = 232
+    Height = 30
+    Top = 330
+    Width = 96
+    Anchors = [akRight, akBottom]
+    Caption = 'Create ...'
+    Default = True
+    OnClick = Button1Click
+    TabOrder = 3
+  end
+  object Button2: TButton
+    Left = 334
+    Height = 30
+    Top = 330
+    Width = 94
+    Anchors = [akRight, akBottom]
+    Cancel = True
+    Caption = 'Cancel'
+    ModalResult = 2
+    TabOrder = 4
+  end
+  object SaveDialog1: TSaveDialog
+    Options = [ofOverwritePrompt, ofEnableSizing, ofViewDetail]
+    Left = 24
+    Top = 320
+  end
+end

@@ -38,6 +38,7 @@
 (*                           {$I ...} was included, endless recursion if a    *)
 (*                           file includes itself                             *)
 (*                      FIX: keyword list was not sorted                      *)
+(*                      Speedup, read and collect characters blockwise        *)
 (*                                                                            *)
 (******************************************************************************)
 Unit upascallexer;
@@ -81,7 +82,7 @@ Type
     aParsedLine: Integer;
     aEmptyLine: integer;
     Procedure HandleToken();
-    Procedure DoLex(Const Stream: TStream);
+    Procedure DoLex(Const Buffer: PChar; Const mSize: Int64);
   public
     OnResolveFileRequest: TOnResolveFileRequest;
 
@@ -110,6 +111,7 @@ Const
   CR = #13;
   LF = #10;
   LB = [CR, LF];
+  NotInIdentifier = [#0..#255] - ['a'..'z', 'A'..'Z', '0'..'9', '_'];
 
   (*
    * Perfectly sorted list of FPC-Keywords, otherwise IsKeyWord will fail !
@@ -367,7 +369,7 @@ sGT -> sCollectToken: '=',*
 @enduml
  *)
 
-Procedure TPascalLexer.DoLex(Const Stream: TStream);
+Procedure TPascalLexer.DoLex(Const Buffer: PChar; Const mSize: Int64);
 
 Var
   BlockLineCounting: integer; // Wenn True, dann werden die ZeilenNummern nicht "Erhöht" wenn CRT gelesen wird.
@@ -418,7 +420,7 @@ Var
   c // Das Aktuelle Zeichen
   : Char;
   CommentDetphCounter: Integer;
-  i, mSize: Int64;
+  i: Int64;
   LineContainPrintableChar, nlfound: Boolean;
   Unreaded: Boolean; // True, if c was put back by UnReadChar
 {$IFDEF DEBUG_LINE}
@@ -428,10 +430,29 @@ Var
   Procedure UnReadChar();
   Begin
     // Put the "lookahead" back to the Readqueue and treat it as not "readed"
-    Stream.Position := Stream.Position - 1;
     dec(i);
     State := sCollectToken;
     Unreaded := true;
+  End;
+
+  // Hängt c und alle direkt folgenden Zeichen, die nicht in StopChars sind, am Stück an aToken an
+  Procedure AppendRun(Const StopChars: TSysCharSet);
+  Var
+    First: Int64;
+    OldLen: SizeInt;
+  Begin
+    First := i;
+    LineContainPrintableChar := LineContainPrintableChar Or (c > ' ');
+    inc(i);
+    While (i < mSize) And (Not (Buffer[i] In StopChars)) Do Begin
+      LineContainPrintableChar := LineContainPrintableChar Or (Buffer[i] > ' ');
+      inc(i);
+    End;
+    dec(i); // Das letzte angehängte Zeichen ist jetzt das "Aktuelle"
+    c := Buffer[i];
+    OldLen := length(aToken);
+    setlength(aToken, OldLen + i - First + 1);
+    Move(Buffer[First], aToken[OldLen + 1], i - First + 1);
   End;
 
 Begin
@@ -446,7 +467,6 @@ Begin
   aParsedLine := 1;
   aEmptyLine := 0;
   i := 0;
-  mSize := Stream.Size;
 {$IFDEF DEBUG_LINE}
   LastLine := '';
   LastLastLine := '';
@@ -454,7 +474,7 @@ Begin
   While i < mSize Do Begin
     pc := c;
     Unreaded := false;
-    Stream.Read(c, sizeof(c));
+    c := Buffer[i];
 {$IFDEF DEBUG_LINE}
     LastLine := LastLine + c;
 {$ENDIF}
@@ -506,14 +526,19 @@ Begin
                   HToken;
                 End
                 Else Begin
-                  aToken := aToken + c;
+                  AppendRun(NotInIdentifier);
                 End;
               End;
             End;
           End;
         End;
       sBraceComment: Begin
-          aToken := aToken + c;
+          If c In ['{', '}', '$', CR, LF] Then Begin
+            aToken := aToken + c;
+          End
+          Else Begin
+            AppendRun(['{', '}', '$', CR, LF]);
+          End;
           Case c Of
             '{': Inc(CommentDetphCounter);
             '$': Begin
@@ -556,7 +581,7 @@ Begin
             State := sCollectToken;
           End
           Else Begin
-            aToken := aToken + c;
+            AppendRun(LB);
           End;
         End;
       sFirstBrace: Begin
@@ -572,7 +597,12 @@ Begin
           End;
         End;
       sBraceStarComment: Begin
-          aToken := aToken + c;
+          If c In ['*', '(', CR, LF] Then Begin
+            aToken := aToken + c;
+          End
+          Else Begin
+            AppendRun(['*', '(', CR, LF]);
+          End;
           Case c Of
             '*': State := sFirstStar;
             '(': State := sBraceStarCommentBrace;
@@ -668,7 +698,7 @@ Begin
             If c In LB Then Begin
               Raise exception.Create('Error, not terminated string in line: ' + inttostr(aLine));
             End;
-            aToken := aToken + c;
+            AppendRun(['''', CR, LF]);
           End;
         End;
       sStringTerm: Begin
@@ -729,6 +759,7 @@ Var
     s, t, u: String;
   Begin
     For i := content.Count - 1 Downto 0 Do Begin
+      If pos('{$', content[i]) = 0 Then Continue; // Fast alle Zeilen, der Rest hier ist deutlich teurer
       // Von Hinten nach Vorne, es kann mehrere Includes in einer Zeile geben
       p := length(content[i]) + 1;
       While p > 1 Do Begin
@@ -796,11 +827,24 @@ Begin
 End;
 
 Procedure TPascalLexer.LexStream(Const Stream: TStream);
+Var
+  m: TMemoryStream;
 Begin
   If Not assigned(OnHandleToken) Then Begin
     Raise Exception.Create('Error, no handler defined.');
   End;
-  DoLex(stream);
+  If Stream Is TCustomMemoryStream Then Begin
+    DoLex(PChar(TCustomMemoryStream(Stream).Memory) + Stream.Position, Stream.Size - Stream.Position);
+  End
+  Else Begin
+    m := TMemoryStream.Create;
+    Try
+      m.CopyFrom(Stream, Stream.Size - Stream.Position);
+      DoLex(m.Memory, m.Size);
+    Finally
+      m.free;
+    End;
+  End;
 End;
 
 End.

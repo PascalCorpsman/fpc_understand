@@ -20,7 +20,7 @@ Interface
 
 Uses
   Classes, SysUtils, Forms, Controls, Graphics, Dialogs, ComCtrls, StdCtrls,
-  CheckLst, ExtCtrls, ufpc_understand;
+  CheckLst, ExtCtrls, ufpc_understand, uprojectscan;
 
 Type
 
@@ -40,6 +40,7 @@ Type
     Button7: TButton;
     Button8: TButton;
     Button9: TButton;
+    CheckBox1: TCheckBox;
     CheckListBox1: TCheckListBox;
     ColorDialog1: TColorDialog;
     Edit1: TEdit;
@@ -50,6 +51,11 @@ Type
     Edit6: TEdit;
     Edit7: TEdit;
     Edit8: TEdit;
+    Edit9: TEdit;
+    Edit10: TEdit;
+    Edit11: TEdit;
+    Edit12: TEdit;
+    Edit13: TEdit;
     GroupBox1: TGroupBox;
     Label1: TLabel;
     Label10: TLabel;
@@ -62,6 +68,12 @@ Type
     Label17: TLabel;
     Label18: TLabel;
     Label19: TLabel;
+    Label20: TLabel;
+    Label21: TLabel;
+    Label22: TLabel;
+    Label23: TLabel;
+    Label24: TLabel;
+    Label25: TLabel;
     Label2: TLabel;
     Label3: TLabel;
     Label4: TLabel;
@@ -82,6 +94,7 @@ Type
     TabSheet1: TTabSheet;
     TabSheet2: TTabSheet;
     TabSheet3: TTabSheet;
+    TabSheet4: TTabSheet;
     Procedure Button10Click(Sender: TObject);
     Procedure Button11Click(Sender: TObject);
     Procedure Button1Click(Sender: TObject);
@@ -93,20 +106,27 @@ Type
     Procedure Button7Click(Sender: TObject);
     Procedure Button8Click(Sender: TObject);
     Procedure Button9Click(Sender: TObject);
+    Procedure CheckBox1Change(Sender: TObject);
     Procedure CheckListBox1ClickCheck(Sender: TObject);
     Procedure Edit4Change(Sender: TObject);
     Procedure FormCreate(Sender: TObject);
+    Procedure FormDestroy(Sender: TObject);
     Procedure Shape1ChangeBounds(Sender: TObject);
     Procedure ShapeClick(Sender: TObject);
   private
     fProject: TProject;
     fList: TFileList; // Dateiliste des Projekts "Absolute" Dateinamen
     fpathList: TPathList;
+    fFolderScan: TFolderScan; // Der Inhalt des Projektordners, Nil so lange dieser nicht gebraucht wird
+    fDisabled: TFileList; // Alle abgeschalteten Dateien aus .lpi und Projektordner, auch wenn diese gerade nicht in fList stehen
+    Function UpdateFolderScan(): Boolean; // Durchsucht den Projektordner, wenn das gewünscht und noch nicht passiert ist, False = Abbruch durch den User
+    Procedure SetScanFolder(aValue: Boolean); // Ohne CheckBox1Change
+    Procedure UpdateDisabled(); // Übernimmt fList in fDisabled
     Procedure UpdateFileList();
     Procedure UpadeteSearchPathList();
     Procedure AddSearchPathToProject(Const Searchpath: String);
   public
-    Procedure LoadProjectToLCL(Const aProject: TProject);
+    Function LoadProjectToLCL(Const aProject: TProject): Boolean; // False, wenn der User abgebrochen hat
     Procedure GetProjectFromLCL(Const aProject: TProject);
   End;
 
@@ -122,6 +142,7 @@ Uses LCLVersion
   , uDOMXML
   , Unit7 // Project File Edit dialog
   , Unit12 // Question Dialog "Add search paths"
+  , Unit14 // Progress
   ;
 
 { TForm2 }
@@ -140,17 +161,85 @@ Begin
   Shape4.OnClick := @ShapeClick;
 End;
 
+Procedure TForm2.FormDestroy(Sender: TObject);
+Begin
+  FreeAndNil(fFolderScan);
+End;
+
+Function TForm2.UpdateFolderScan: Boolean;
+Var
+  Scan: TFolderScan;
+Begin
+  result := true;
+  If (Not CheckBox1.Checked) Or (Label6.Caption = '') Then Begin // Ohne Ordner wird das nachgeholt, sobald es einen gibt
+    FreeAndNil(fFolderScan);
+    exit;
+  End;
+  If assigned(fFolderScan) And (fFolderScan.RootFolder = IncludeTrailingPathDelimiter(Label6.Caption)) Then exit;
+  Scan := TFolderScan.Create(Label6.Caption);
+  result := Form14.Run(Scan);
+  If result Then Begin
+    FreeAndNil(fFolderScan);
+    fFolderScan := Scan;
+  End
+  Else Begin
+    Scan.Free; // Der bisherige bleibt erhalten, der Aufrufer stellt den passenden Ordner wieder her
+  End;
+End;
+
+Procedure TForm2.SetScanFolder(aValue: Boolean);
+Begin
+  CheckBox1.OnChange := Nil;
+  CheckBox1.Checked := aValue;
+  CheckBox1.OnChange := @CheckBox1Change;
+End;
+
+Procedure TForm2.CheckBox1Change(Sender: TObject);
+Begin
+  // Use all files of the root folder
+  If Not UpdateFolderScan() Then SetScanFolder(false);
+  UpdateFileList();
+  UpadeteSearchPathList();
+End;
+
+Procedure TForm2.UpdateDisabled;
+Var
+  i, j, k: Integer;
+Begin
+  For i := 0 To high(fList) Do Begin
+    If Not (fList[i].FromLPI Or fList[i].FromFolder) Then Continue;
+    j := 0;
+    While (j <= high(fDisabled)) And (CompareFilenames(ResolveDots(fDisabled[j].FileName), ResolveDots(fList[i].FileName)) <> 0) Do inc(j);
+    If fList[i].Enabled Then Begin
+      If j > high(fDisabled) Then Continue;
+      For k := j To high(fDisabled) - 1 Do fDisabled[k] := fDisabled[k + 1];
+      setlength(fDisabled, high(fDisabled));
+    End
+    Else Begin
+      If j > high(fDisabled) Then setlength(fDisabled, j + 1);
+      fDisabled[j] := fList[i];
+    End;
+  End;
+End;
+
 Procedure TForm2.Button5Click(Sender: TObject);
 Var
-  lpiFile: String;
+  lpiFile, OldRoot, OldLPI: String;
 Begin
   // Select Root Folder
   SelectDirectoryDialog1.InitialDir := Label6.Caption;
   If SelectDirectoryDialog1.Execute Then Begin
+    OldRoot := Label6.Caption;
+    OldLPI := Label2.Caption;
     lpiFile := ConcatRelativePath(Label6.Caption, Label2.Caption);
     label6.Caption := ExcludeTrailingPathDelimiter(SelectDirectoryDialog1.FileName);
     // Das .lpi File ist relativ zum Root Folder gespeichert
     If label2.Caption <> '' Then label2.Caption := ExtractRelativePath(IncludeTrailingPathDelimiter(Label6.Caption), lpiFile);
+    If Not UpdateFolderScan() Then Begin
+      Label6.Caption := OldRoot;
+      Label2.Caption := OldLPI;
+      exit;
+    End;
     UpdateFileList();
     UpadeteSearchPathList();
   End;
@@ -268,6 +357,10 @@ Begin
   // Remove search path
   If ListBox1.ItemIndex = -1 Then Begin
     showmessage('Please select the search path to remove first.');
+    exit;
+  End;
+  If fpathList[ListBox1.ItemIndex].FromFolder Then Begin
+    showmessage('This folder is used because "' + CheckBox1.Caption + '" is checked, it can not be removed.');
     exit;
   End;
   p := ExcludeTrailingPathDelimiter(ListBox1.Items[ListBox1.ItemIndex]);
@@ -404,6 +497,7 @@ Begin
         showmessage('Warning, setting the project root folder other than the .lpi folder can cause unwanted behavior.');
       End;
     End;
+    If Not UpdateFolderScan() Then SetScanFolder(false);
     UpdateFileList();
     UpadeteSearchPathList();
   End;
@@ -447,6 +541,7 @@ Begin
   If OpenDialog2.Execute Then Begin
     // Ohne Projektordner könnten die Dateinamen nicht relativ gespeichert werden
     If Label6.Caption = '' Then Label6.Caption := ExcludeTrailingPathDelimiter(ExtractFilePath(OpenDialog2.FileName));
+    If Not UpdateFolderScan() Then SetScanFolder(false);
     For i := 0 To OpenDialog2.Files.Count - 1 Do Begin
       j := FileInList(OpenDialog2.Files[i]);
       If j <> -1 Then Begin
@@ -462,6 +557,7 @@ Begin
       End;
     End;
     UpdateFileList();
+    UpadeteSearchPathList();
   End;
 End;
 
@@ -475,9 +571,17 @@ Begin
     exit;
   End;
   (*
-   * Ist die Datei aus dem .lpi File -> Warnung kann nur deaktiviert werden
+   * Ist die Datei aus dem .lpi File oder dem Projektordner -> Warnung kann nur deaktiviert werden
    * sonst raus damit
    *)
+  If assigned(fFolderScan) And (fFolderScan.Files.IndexOf(fList[CheckListBox1.ItemIndex].FileName) <> -1) Then Begin
+    // Auch eine von Hand hinzugefügte Datei würde dort gleich wieder gefunden
+    fList[CheckListBox1.ItemIndex].FromFolder := Not fList[CheckListBox1.ItemIndex].FromLPI;
+    showmessage('The selected file is part of the project root folder, it can only be disabled.');
+    CheckListBox1.Checked[CheckListBox1.ItemIndex] := false;
+    fList[CheckListBox1.ItemIndex].Enabled := false;
+    exit;
+  End;
   If fList[CheckListBox1.ItemIndex].FromLPI Then Begin
     showmessage('The selected file is loaded through the .lpi file, it can only be disabled.' + LineEnding +
       'To remove the file from the .lpi file use the "' + Button7.Caption + '" button.');
@@ -527,15 +631,25 @@ End;
 
 Procedure TForm2.UpdateFileList;
 Var
-  i: Integer;
+  i, j: Integer;
   s: String;
 Begin
-  fList := GetFileList(Label6.Caption, label2.Caption, fList);
+  UpdateDisabled();
+  // GetFileList kennt nur was es gerade gibt, das Abgeschaltete soll aber auch das Aus- und wieder Einschalten einer Quelle überleben
+  i := length(fList);
+  setlength(fList, i + length(fDisabled));
+  For j := 0 To high(fDisabled) Do fList[i + j] := fDisabled[j];
+  If assigned(fFolderScan) Then Begin
+    fList := GetFileList(Label6.Caption, label2.Caption, fList, fFolderScan.Files);
+  End
+  Else Begin
+    fList := GetFileList(Label6.Caption, label2.Caption, fList, Nil);
+  End;
   CheckListBox1.items.BeginUpdate;
   CheckListBox1.Clear;
   For i := 0 To high(fList) Do Begin
     s := ExtractRelativePath(IncludeTrailingPathDelimiter(Label6.Caption), fList[i].FileName);
-    If Not FileExists(fList[i].FileName) Then s := s + ' (file not found)';
+    If (Not fList[i].FromFolder) And (Not FileExists(fList[i].FileName)) Then s := s + ' (file not found)';
     CheckListBox1.Items.Add(s);
     CheckListBox1.Checked[i] := fList[i].Enabled;
   End;
@@ -551,7 +665,12 @@ Procedure TForm2.UpadeteSearchPathList;
 Var
   i: Integer;
 Begin
-  fpathList := GetSearchPathList(Label6.Caption, label2.Caption, fpathList);
+  If assigned(fFolderScan) Then Begin
+    fpathList := GetSearchPathList(Label6.Caption, label2.Caption, fpathList, fFolderScan.Paths);
+  End
+  Else Begin
+    fpathList := GetSearchPathList(Label6.Caption, label2.Caption, fpathList, Nil);
+  End;
   ListBox1.Items.BeginUpdate;
   ListBox1.Clear;
   For i := 0 To high(fpathList) Do Begin
@@ -560,7 +679,7 @@ Begin
   ListBox1.Items.EndUpdate;
 End;
 
-Procedure TForm2.LoadProjectToLCL(Const aProject: TProject);
+Function TForm2.LoadProjectToLCL(Const aProject: TProject): Boolean;
 Begin
   PageControl1.ActivePageIndex := 0; // Immer Reset auf die Generellen Einstellungen
   fProject := aProject;
@@ -576,14 +695,24 @@ Begin
   // Files
   label6.Caption := ExcludeTrailingPathDelimiter(aProject.RootFolder);
   label2.Caption := aProject.LPISource;
-  fList := aProject.Files;
+  FreeAndNil(fFolderScan); // Seit dem letzten mal könnten Dateien dazu gekommen sein
+  SetScanFolder(aProject.ScanFolder);
+  result := UpdateFolderScan();
+  If Not result Then exit;
   // Chart statistics
   edit5.Text := inttostr(aProject.ChartStatisticSettings.BoarderForLargestFunction);
   edit6.Text := inttostr(aProject.ChartStatisticSettings.BoarderForLargestFiles);
   edit7.Text := inttostr(aProject.ChartStatisticSettings.BoarderForMostComplexFunction);
   edit8.Text := inttostr(aProject.ChartStatisticSettings.BoarderForAverageMostComplexFiles);
+  // Risks
+  edit9.Text := inttostr(aProject.RiskSettings.MethodLines);
+  edit10.Text := inttostr(aProject.RiskSettings.UnitLines);
+  edit11.Text := inttostr(aProject.RiskSettings.UnitMethods);
+  edit12.Text := inttostr(aProject.RiskSettings.UsedBy);
+  edit13.Text := inttostr(aProject.RiskSettings.CommentPercent);
 
   // Relativ zu intern "Absolut"
+  fDisabled := Nil;
   fList := RelativeFileListToAbsoluteFileList(fProject.RootFolder, fProject.Files);
   UpdateFileList();
 
@@ -593,8 +722,10 @@ End;
 
 Procedure TForm2.GetProjectFromLCL(Const aProject: TProject);
 Var
-  i: Integer;
+  i, j: Integer;
   c: TCCColors;
+  found: Boolean;
+  fn: String;
 Begin
   // General
   aProject.Name := edit1.text;
@@ -613,13 +744,42 @@ Begin
   aProject.ChartStatisticSettings.BoarderForLargestFiles := strtointdef(edit6.Text, Default_BoarderForLargestFiles);
   aProject.ChartStatisticSettings.BoarderForAverageMostComplexFiles := strtointdef(edit8.Text, Default_BoarderForAverageMostComplexFiles);
 
+  // Risks
+  aProject.RiskSettings.MethodLines := strtointdef(edit9.Text, Default_RiskMethodLines);
+  aProject.RiskSettings.UnitLines := strtointdef(edit10.Text, Default_RiskUnitLines);
+  aProject.RiskSettings.UnitMethods := strtointdef(edit11.Text, Default_RiskUnitMethods);
+  aProject.RiskSettings.UsedBy := strtointdef(edit12.Text, Default_RiskUsedBy);
+  aProject.RiskSettings.CommentPercent := strtointdef(edit13.Text, Default_RiskCommentPercent);
+
   // Files
   aProject.RootFolder := label6.Caption;
   aProject.LPISource := label2.Caption;
+  aProject.ScanFolder := CheckBox1.Checked And (Label6.Caption <> '');
   For i := 0 To high(fList) Do Begin
     fList[i].Enabled := CheckListBox1.Checked[i];
+  End;
+  UpdateDisabled();
+  For i := 0 To high(fList) Do Begin
     // Wieder zu Relativ zurück wandeln
     fList[i].FileName := ExtractRelativePath(aProject.RootFolder, fList[i].FileName);
+  End;
+  // Abgeschaltete Dateien die es gerade nicht gibt (z.B. anderer Branch) bleiben abgeschaltet
+  For i := 0 To high(fDisabled) Do Begin
+    If fDisabled[i].FromLPI And (aProject.LPISource = '') Then Continue;
+    If fDisabled[i].FromFolder And (Not aProject.ScanFolder) Then Continue;
+    fn := ExtractRelativePath(aProject.RootFolder, fDisabled[i].FileName);
+    If fDisabled[i].FromFolder And ((pos('..' + PathDelim, fn) = 1) Or FilenameIsAbsolute(fn)) Then Continue; // Der Projektordner wurde gewechselt
+    found := false;
+    For j := 0 To high(fList) Do Begin
+      If CompareFilenames(fList[j].FileName, fn) = 0 Then Begin
+        found := true;
+        break;
+      End;
+    End;
+    If found Then Continue;
+    setlength(fList, length(fList) + 1);
+    fList[high(fList)] := fDisabled[i];
+    fList[high(fList)].FileName := fn;
   End;
   aProject.Files := fList;
 

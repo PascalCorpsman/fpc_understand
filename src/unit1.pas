@@ -1,7 +1,7 @@
 (******************************************************************************)
 (* FPC Understand                                                  30.03.2023 *)
 (*                                                                            *)
-(* Version     : 0.36                                                         *)
+(* Version     : 0.37                                                         *)
 (*                                                                            *)
 (* Author      : Uwe Schächterle (Corpsman)                                   *)
 (*                                                                            *)
@@ -96,9 +96,19 @@
 (*                      ADD: Callgraph with zoom, search and automatic layout *)
 (*                      ADD: Cancel, checks and explanations in the project   *)
 (*                           settings                                         *)
+(*                      ADD: Ask before loading the last project on startup   *)
+(*                      ADD: Import a folder with all its Pascal files        *)
+(*                      ADD: Read files parallel in background, show progress *)
+(*                           and allow to cancel                              *)
+(*                      FIX: Units with the same name got merged to one node  *)
+(*                      FIX: "ScrollBar property out of range" on Linux       *)
+(*               0.37 - ADD: List of risks                                    *)
+(*                      ADD: Smooth graphs, export as vector graphic (.svg)   *)
+(*                      ADD: New charts (project map, dependency matrix,      *)
+(*                           coupling, size and complexity)                   *)
+(*                      ADD: Report as PDF or Markdown, also via command line *)
 (*                                                                            *)
-(* Known Bugs  : - if a project holds 2 units with the same name              *)
-(*                 the dependency graph will merge them to one                *)
+(* Known Bugs  : none                                                         *)
 (*                                                                            *)
 (* Missing     : - Callgraphen (über Klassen, über Echte Methoden,            *)
 (*                   über Units ..)                                           *)
@@ -122,21 +132,24 @@ Interface
 Uses
   Classes, SysUtils, Forms, Controls, Graphics, Dialogs, Menus, IniPropStorage,
   StdCtrls, ExtCtrls, ComCtrls, ugraphs, ugraphview, ufpc_understand,
-  ufpcparser, Types;
+  ufpcparser, Types, ureport;
 
 Const
-  Version = '0.36';
+  Version = '0.37';
   MaxRecentProjects = 8;
 
 Type
 
-  TAnalysis = (aStatistics, aClasses, aComplexity, aCallgraph, aCharts);
+  TLoadLastProject = (llAsk, llAlways, llNever); // Was beim Programmstart mit dem letzten Projekt passiert
+
+  TAnalysis = (aStatistics, aClasses, aComplexity, aCallgraph, aCharts, aRisks);
 
   { TForm1 }
 
   TForm1 = Class(TForm)
     Button1: TButton;
     Button2: TButton;
+    Button3: TButton;
     Edit1: TEdit;
     GraphBox1: TGraphView;
     IniPropStorage1: TIniPropStorage;
@@ -220,6 +233,14 @@ Type
     MenuItem70: TMenuItem;
     MenuItem71: TMenuItem;
     MenuItem72: TMenuItem;
+    MenuItem73: TMenuItem;
+    MenuItem74: TMenuItem;
+    MenuItem75: TMenuItem;
+    MenuItem76: TMenuItem;
+    MenuItem77: TMenuItem;
+    MenuItem78: TMenuItem;
+    MenuItem79: TMenuItem;
+    MenuItem80: TMenuItem;
     MenuItem8: TMenuItem;
     MenuItem9: TMenuItem;
     OpenDialog1: TOpenDialog;
@@ -237,6 +258,7 @@ Type
     SaveDialog3: TSaveDialog;
     ScrollBar1: TScrollBar;
     ScrollBar2: TScrollBar;
+    SelectDirectoryDialog1: TSelectDirectoryDialog;
     Separator1: TMenuItem;
     Separator10: TMenuItem;
     Separator11: TMenuItem;
@@ -267,6 +289,7 @@ Type
     ToolButton15: TToolButton;
     ToolButton16: TToolButton;
     ToolButton17: TToolButton;
+    ToolButton18: TToolButton;
     ToolButton2: TToolButton;
     ToolButton3: TToolButton;
     ToolButton4: TToolButton;
@@ -278,6 +301,7 @@ Type
     TreeView1: TTreeView;
     Procedure Button1Click(Sender: TObject);
     Procedure Button2Click(Sender: TObject);
+    Procedure Button3Click(Sender: TObject);
     Procedure Edit1Change(Sender: TObject);
     Procedure Edit1KeyDown(Sender: TObject; Var Key: Word; Shift: TShiftState);
     Procedure FormCloseQuery(Sender: TObject; Var CanClose: Boolean);
@@ -322,6 +346,7 @@ Type
     Procedure MenuItem3Click(Sender: TObject);
     Procedure MenuItem42Click(Sender: TObject);
     Procedure MenuItem43Click(Sender: TObject);
+    Procedure MenuItem80Click(Sender: TObject);
     Procedure MenuItem44Click(Sender: TObject);
     Procedure MenuItem46Click(Sender: TObject);
     Procedure MenuItem48Click(Sender: TObject);
@@ -344,6 +369,9 @@ Type
     Procedure MenuItem69Click(Sender: TObject);
     Procedure MenuItem6Click(Sender: TObject);
     Procedure MenuItem72Click(Sender: TObject);
+    Procedure MenuItem73Click(Sender: TObject);
+    Procedure MenuItem75Click(Sender: TObject);
+    Procedure MenuItem78Click(Sender: TObject);
     Procedure MenuItem8Click(Sender: TObject);
     Procedure MenuItem9Click(Sender: TObject);
     Procedure PopupMenu1Popup(Sender: TObject);
@@ -355,6 +383,9 @@ Type
   private
     fProject: TProject;
     fFiles: TProjectFilesInfo;
+    fMissingFiles, fFailedFiles: Integer; // Siehe TReportData
+    fUnitIndex: TStringList; // Die UnitNames aus fFiles in Kleinbuchstaben, Objects = Index in fFiles
+    fLoadLastProject: TLoadLastProject;
     fdefcaption: String;
     fProjectLoaded: Boolean; // False, so lange die Startseite zu sehen ist
     fProjectInfo: String; // Kurzübersicht über das Projekt für die Statuszeile
@@ -368,7 +399,17 @@ Type
     Procedure ShowStartupInfo;
     Procedure HideStartupInfo;
     Function StoreChanges(): Boolean; // Fragt ob nicht gespeicherte Änderungen gespeichert werden sollen, False wenn der User abgebrochen hat
+    Procedure CloseProject; // Zurück zur Startseite
+    Function AskForLastProject(Const aFilename: String): Boolean; // True, wenn das Projekt beim Programmstart geladen werden soll
+    Procedure SetLoadLastProject(aValue: TLoadLastProject);
     Procedure ImportLPI(aFilename: String);
+    Procedure ImportFolder(aFolder: String);
+    Procedure SetFileInfos(Const aFiles: TProjectFilesInfo); // Der einzige Weg fFiles zu ändern
+    Procedure ShowError(Const aText: String); // Als Dialog, oder in der Konsole
+    Procedure RunReport;
+    Procedure RememberProject(Const aFilename: String); // Als letztes Projekt
+    Function ReportData: TReportData; // Graph muss der Aufrufer wieder freigeben
+    Function UnitIndex(Const aUnitName: String): Integer; // Index in fFiles, -1 wenn die Unit nicht teil des Projektes ist
     Procedure UpdateFileDependencies();
 
     Procedure Startup(Data: PtrInt); // Lädt das Projekt, nach dem alle Fenster erzeugt wurden
@@ -405,7 +446,7 @@ Type
     Procedure CloseAnalyses;
     Procedure OnCodeSaved(Sender: TObject);
 
-    Procedure CalculateProject();
+    Function CalculateProject(): Boolean; // False, wenn der User abgebrochen hat oder der Ordner fehlt, fFiles und der Graph sind dann unverändert
   public
     Procedure LoadProject(aFilename: String);
     Procedure SaveProject(aFilename: String);
@@ -413,6 +454,11 @@ Type
 
 Var
   Form1: TForm1;
+
+  (*
+   * True, wenn das Programm nur per Kommandozeile einen Bericht erstellen soll (es gibt dann keine Fenster), siehe RunReport
+   *)
+Function IsReportMode: Boolean;
 
 Implementation
 
@@ -432,8 +478,23 @@ Uses LCLIntf, LCLType, IniFiles, Math, StrUtils, LazFileUtils
   , Unit11 // Chart Statistics
   // , Unit12 // AddSearchpath
   , unit13 // Code Window
+  , Unit14 // Progress
+  , Unit15 // Risks
+  , Unit16 // Report
   , uformtools
+  , uprojectscan
   ;
+
+Const
+  EmptyGraphText = 'No units found.' + LineEnding + 'Please check the file list in the project settings (F4).';
+
+(*
+ * Ein Projekt ist eine .fpu oder .lpi Datei, oder ein Ordner
+ *)
+Function ProjectExists(Const aFilename: String): Boolean;
+Begin
+  result := FileExists(aFilename) Or DirectoryExists(aFilename);
+End;
 
 { TForm1 }
 
@@ -457,11 +518,16 @@ Begin
   GraphBox1.OnGetNodeStripe := @GraphboxGetNodeStripe;
   GraphBox1.PopupMenu := PopupMenu1;
   GraphBox1.AddLegend(clBlack, 'uses in interface');
-  GraphBox1.AddLegend(clRed, 'uses in implementation');
+  GraphBox1.AddLegend(ColorImplementationUse, 'uses in implementation', true);
+  GraphBox1.DashedEdgeColor := ColorImplementationUse;
   GraphBox1.LegendUses := 'used by the selected unit';
   GraphBox1.LegendUsedBy := 'uses the selected unit';
-  GraphBox1.EmptyText := 'No units found.' + LineEnding + 'Please check the *.lpi file and the file list in the project settings (F4).';
+  GraphBox1.EmptyText := EmptyGraphText;
   fProject := TProject.Create();
+  fUnitIndex := TStringList.Create;
+  fUnitIndex.CaseSensitive := true;
+  fUnitIndex.UseLocale := false;
+  fUnitIndex.Sorted := true;
   fRecent := TStringList.Create;
   fListSort := 0;
   fListSortDescending := false;
@@ -472,6 +538,12 @@ Begin
   ToolButton17.Down := MenuItem64.Checked;
   GraphBox1.HideIndirectEdges := MenuItem64.Checked;
   MenuItem66.Checked := IniPropStorage1.ReadBoolean('UnitList', true);
+  Case lowercase(IniPropStorage1.ReadString('LoadLastProject', '')) Of
+    'always': SetLoadLastProject(llAlways);
+    'never': SetLoadLastProject(llNever);
+  Else
+    SetLoadLastProject(llAsk);
+  End;
   LoadRecent;
   ShowStartupInfo;
   Application.AddOnIdleHandler(@OnIdle);
@@ -489,6 +561,125 @@ Begin
   Panel2.Width := EnsureRange(IniPropStorage1.ReadInteger('UnitListWidth', Panel2.Width), 150, 800);
 End;
 
+{$IFDEF Windows}
+Function AttachConsole(dwProcessId: DWORD): LongBool; stdcall; external 'kernel32.dll';
+Function GetStdHandle(nStdHandle: DWORD): THandle; stdcall; external 'kernel32.dll';
+{$ENDIF}
+
+Function IsReportMode: Boolean;
+Var
+  i: Integer;
+Begin
+  result := false;
+  For i := 1 To ParamCount Do Begin
+    If (ParamStr(i) = '--report') Or (ParamStr(i) = '--poster') Then result := true;
+  End;
+End;
+
+Procedure TForm1.ShowError(Const aText: String);
+Begin
+  If Not IsReportMode() Then Begin
+    showmessage(aText);
+    exit;
+  End;
+{$IFDEF Windows}
+  // Ein Programm mit Fenstern hat unter Windows erst mal keine Konsole
+  If Not IsConsole Then Begin
+    AttachConsole(DWORD(-1)); // Klappt nicht, wenn die Ausgabe umgeleitet ist oder es keine Konsole gibt
+    If (GetStdHandle(DWORD(-12)) = 0) Or (GetStdHandle(DWORD(-12)) = THandle(-1)) Then exit;
+    IsConsole := true;
+    SysInitStdIO;
+  End;
+{$ENDIF}
+  writeln(StdErr, aText);
+  Flush(StdErr);
+End;
+
+Function TForm1.ReportData: TReportData;
+Begin
+  result.Files := fFiles;
+  result.Project := fProject;
+  result.Graph := GraphBox1.RenderToDrawing(false);
+  result.ProgramVersion := Version;
+  result.MissingFiles := fMissingFiles;
+  result.FailedFiles := fFailedFiles;
+End;
+
+(*
+ * FPC_Understand <Projekt> --report <Datei.pdf oder .md> [--short] [--poster <Datei.pdf>] [--a3]
+ *)
+Procedure TForm1.RunReport;
+Var
+  aProject, aReport, aPoster, s: String;
+  i: Integer;
+  Short: Boolean;
+  Settings: TPosterSettings;
+  Data: TReportData;
+Begin
+  ExitCode := 1;
+  aProject := '';
+  aReport := '';
+  aPoster := '';
+  Short := false;
+  Settings.A3 := false;
+  Settings.Zoom := 100;
+  Data := Default(TReportData);
+  Try
+    Try
+      i := 1;
+      While i <= ParamCount Do Begin
+        s := ParamStr(i);
+        Case s Of
+          '--report', '--poster': Begin
+              If (i = ParamCount) Or (copy(ParamStr(i + 1), 1, 2) = '--') Then Raise Exception.Create('Missing filename after ' + s);
+              inc(i);
+              If s = '--report' Then aReport := ExpandFileName(ParamStr(i))
+              Else aPoster := ExpandFileName(ParamStr(i));
+            End;
+          '--short': Short := true;
+          '--a3': Settings.A3 := true;
+        Else Begin
+            If copy(s, 1, 2) = '--' Then Raise Exception.Create('Unknown parameter: ' + s);
+            If aProject <> '' Then Raise Exception.Create('More than one project: ' + s);
+            aProject := s;
+          End;
+        End;
+        inc(i);
+      End;
+      If aProject = '' Then Raise Exception.Create('Usage: FPC_Understand <project> --report <file.pdf or file.md> [--short] [--poster <file.pdf>] [--a3]');
+      LoadProject(aProject);
+      If Not fProjectLoaded Or (length(fFiles) = 0) Then Raise Exception.Create('There are no units to analyze.');
+      Data := ReportData;
+      If aReport <> '' Then CreateReport(aReport, Data, Not Short);
+      If aPoster <> '' Then CreatePoster(aPoster, Data.Graph, fProject.Name, Version, Settings);
+      ExitCode := 0;
+    Except
+      On av: Exception Do ShowError('Error: ' + av.Message);
+    End;
+  Finally
+    Data.Graph.Free;
+    Application.Terminate;
+  End;
+End;
+
+Procedure TForm1.MenuItem80Click(Sender: TObject);
+Var
+  Data: TReportData;
+Begin
+  // Create report
+  If length(fFiles) = 0 Then Begin
+    showmessage('There are no units to analyze, please check the file list in the project settings (F4).');
+    exit;
+  End;
+  Form13.StoreComments; // Die Kommentare der gerade geöffneten Datei
+  Data := ReportData;
+  Try
+    Form16.Execute(Data);
+  Finally
+    Data.Graph.Free;
+  End;
+End;
+
 Procedure TForm1.Startup(Data: PtrInt);
 Var
   lp: String;
@@ -498,32 +689,75 @@ Begin
     If (Screen.CustomForms[i] <> self) And (Screen.CustomForms[i].BorderStyle = bsSizeable) Then RestoreWindowSize(Screen.CustomForms[i]);
   End;
   Form13.OnSaved := @OnCodeSaved;
-  lp := IniPropStorage1.ReadString('LastProject', '');
-  // Overrule last Project with a project that is passed as param.
-  If ParamCount >= 1 Then Begin
-    If FileExists(ParamStr(1)) Then Begin
-      lp := ParamStr(1);
-    End
-    Else Begin
-      showmessage('Error, could not find: ' + ParamStr(1));
-    End;
+  If IsReportMode() Then Begin
+    RunReport;
+    exit;
   End;
-  If (lp <> '') And FileExists(lp) Then Begin
+  // A project that is passed as param overrules the last project and is always loaded
+  If ParamCount >= 1 Then Begin
+    If ProjectExists(ParamStr(1)) Then Begin
+      LoadProject(ParamStr(1));
+      exit;
+    End;
+    showmessage('Error, could not find: ' + ParamStr(1));
+  End;
+  lp := IniPropStorage1.ReadString('LastProject', '');
+  If (lp <> '') And ProjectExists(lp) And AskForLastProject(lp) Then Begin
     LoadProject(lp);
   End;
+End;
+
+Function TForm1.AskForLastProject(Const aFilename: String): Boolean;
+Var
+  Dialog: TTaskDialog;
+Begin
+  result := fLoadLastProject = llAlways;
+  If fLoadLastProject <> llAsk Then exit;
+  Dialog := TTaskDialog.Create(Nil);
+  Try
+    Dialog.Caption := 'FPC Understand';
+    Dialog.Title := 'Load the last project?';
+    Dialog.Text := aFilename + LineEnding + LineEnding + 'Large projects can take a while. All recent projects are also listed on the start page.';
+    Dialog.CommonButtons := [tcbYes, tcbNo];
+    Dialog.DefaultButton := tcbYes;
+    Dialog.MainIcon := tdiQuestion;
+    Dialog.Flags := [tfAllowDialogCancellation, tfPositionRelativeToWindow];
+    Dialog.VerificationText := 'Do not ask again (can be changed in the menu "File")';
+    If Not Dialog.Execute Then exit;
+    result := Dialog.ModalResult = mrYes;
+    // Wer den Dialog nur schließt hat sich nicht entschieden
+    If (tfVerificationFlagChecked In Dialog.Flags) And (Dialog.ModalResult In [mrYes, mrNo]) Then Begin
+      If result Then SetLoadLastProject(llAlways)
+      Else SetLoadLastProject(llNever);
+    End;
+  Finally
+    Dialog.Free;
+  End;
+End;
+
+Procedure TForm1.SetLoadLastProject(aValue: TLoadLastProject);
+Const
+  Names: Array[TLoadLastProject] Of String = ('ask', 'always', 'never');
+Begin
+  fLoadLastProject := aValue;
+  IniPropStorage1.WriteString('LoadLastProject', Names[aValue]);
+  MenuItem75.Checked := aValue = llAsk;
+  MenuItem76.Checked := aValue = llAlways;
+  MenuItem77.Checked := aValue = llNever;
 End;
 
 Procedure TForm1.FormDestroy(Sender: TObject);
 Begin
   Application.RemoveOnIdleHandler(@OnIdle);
   fRecent.Free;
+  fUnitIndex.Free;
   fProject.Free;
 End;
 
 Procedure TForm1.FormDropFiles(Sender: TObject; Const FileNames: Array Of String
   );
 Begin
-  If length(FileNames) = 0 Then exit;
+  If (length(FileNames) = 0) Or (Application.ModalLevel > 0) Then exit; // z.B. während gerade ein Projekt geladen wird
   If StoreChanges() Then LoadProject(FileNames[0]);
 End;
 
@@ -618,6 +852,12 @@ Begin
   MenuItem3Click(Nil);
 End;
 
+Procedure TForm1.Button3Click(Sender: TObject);
+Begin
+  // Import a folder
+  MenuItem73Click(Nil);
+End;
+
 Procedure TForm1.MenuItem10Click(Sender: TObject);
 Begin
   // Order all visible Nodes as Circle
@@ -631,7 +871,7 @@ Var
 Begin
   // Hide Externals = Alle die die nicht in fFiles sind !
   For i := 0 To GraphBox1.Graph.NodeCount - 1 Do Begin
-    If NameInList(fFiles, GraphBox1.Graph.GetNodeName(i)) = -1 Then Begin // Wir schalten nur ab, nicht an !
+    If UnitIndex(GraphBox1.Graph.GetNodeName(i)) = -1 Then Begin // Wir schalten nur ab, nicht an !
       GraphBox1.Graph.HideNode(i);
       GraphBox1.Graph.DeSelect(i);
     End;
@@ -888,12 +1128,38 @@ Procedure TForm1.MenuItem2Click(Sender: TObject);
 Begin
   // New Project
   If Not StoreChanges() Then exit;
+  IniPropStorage1.WriteString('LastProject', '');
+  CloseProject;
+End;
+
+Procedure TForm1.CloseProject;
+Begin
   CloseAnalyses;
   fProject.Clear;
-  fFiles := Nil;
+  SetFileInfos(Nil);
   GraphBox1.Graph.Clear;
-  IniPropStorage1.WriteString('LastProject', '');
   ShowStartupInfo;
+End;
+
+Procedure TForm1.SetFileInfos(Const aFiles: TProjectFilesInfo);
+Var
+  i: Integer;
+Begin
+  fFiles := aFiles;
+  fUnitIndex.Clear;
+  For i := 0 To high(fFiles) Do Begin
+    fUnitIndex.AddObject(lowercase(fFiles[i].UnitName), TObject(PtrInt(i)));
+  End;
+End;
+
+Function TForm1.UnitIndex(Const aUnitName: String): Integer;
+Begin
+  If fUnitIndex.Find(lowercase(aUnitName), result) Then Begin
+    result := PtrInt(fUnitIndex.Objects[result]);
+  End
+  Else Begin
+    result := -1;
+  End;
 End;
 
 Procedure TForm1.MenuItem31Click(Sender: TObject);
@@ -1065,16 +1331,10 @@ Begin
 End;
 
 Procedure TForm1.MenuItem43Click(Sender: TObject);
-Var
-  png: TPortableNetworkGraphic;
 Begin
   // Export as image
-  SaveDialog2.FileName := fProject.Name + '.png';
-  If SaveDialog2.Execute Then Begin
-    png := GraphBox1.RenderToPNG;
-    png.SaveToFile(SaveDialog2.FileName);
-    png.free;
-  End;
+  SaveDialog2.FileName := fProject.Name + '.svg';
+  If SaveDialog2.Execute Then GraphBox1.SaveToImage(SaveDialog2.FileName);
 End;
 
 Procedure TForm1.MenuItem4Click(Sender: TObject);
@@ -1128,7 +1388,7 @@ End;
 Procedure TForm1.MenuItem54Click(Sender: TObject);
 Var
   c: TLineComments;
-  i: Integer;
+  i, j: Integer;
 Begin
   // Mark Files with comments
   c := fProject.GetLineComments();
@@ -1138,7 +1398,12 @@ Begin
     exit;
   End;
   For i := 0 To high(c) Do Begin
-    GraphBox1.Graph.MarkNode(GraphBox1.Graph.GetNodeIndexByName(ExtractFileNameOnly(c[i].Filename)));
+    For j := 0 To high(fFiles) Do Begin
+      If CompareFilenames(fFiles[j].Filename, c[i].Filename) = 0 Then Begin
+        GraphBox1.Graph.MarkNode(GraphBox1.Graph.GetNodeIndexByName(fFiles[j].UnitName));
+        break;
+      End;
+    End;
   End;
   GraphBox1.Invalidate;
 End;
@@ -1201,7 +1466,7 @@ Begin
   Else Begin
     Externals := Nil;
     For i := 0 To GraphBox1.Graph.NodeCount - 1 Do Begin
-      If NameInList(fFiles, GraphBox1.Graph.GetNodeName(i)) = -1 Then Begin
+      If UnitIndex(GraphBox1.Graph.GetNodeName(i)) = -1 Then Begin
         GraphBox1.Graph.ShowNode(i);
         setlength(Externals, length(Externals) + 1);
         Externals[high(Externals)] := i;
@@ -1278,15 +1543,53 @@ Begin
   UpdateUnitList;
 End;
 
+Procedure TForm1.MenuItem73Click(Sender: TObject);
+Begin
+  // New Project from a folder
+  If fRecent.Count > 0 Then SelectDirectoryDialog1.InitialDir := ExtractFilePath(fRecent[0]);
+  If SelectDirectoryDialog1.Execute And StoreChanges() Then Begin
+    LoadProject(SelectDirectoryDialog1.FileName);
+  End;
+End;
+
+Procedure TForm1.MenuItem75Click(Sender: TObject);
+Begin
+  // Load last project at start: ask / always / never
+  If Sender = MenuItem76 Then SetLoadLastProject(llAlways)
+  Else If Sender = MenuItem77 Then SetLoadLastProject(llNever)
+  Else SetLoadLastProject(llAsk);
+End;
+
+Procedure TForm1.MenuItem78Click(Sender: TObject);
+Begin
+  // Show risks
+  ShowAnalysis(aRisks);
+End;
+
 Procedure TForm1.MenuItem8Click(Sender: TObject);
+Var
+  Backup: TProject;
+  WasLoaded: Boolean;
 Begin
   // Project settings
-  form2.LoadProjectToLCL(fProject);
+  If Not form2.LoadProjectToLCL(fProject) Then exit;
   If form2.ShowModal = mrOK Then Begin
-    form2.GetProjectFromLCL(fProject);
-    fProject.Change();
-    HideStartupInfo;
-    CalculateProject();
+    WasLoaded := fProjectLoaded;
+    Backup := TProject.Create;
+    Try
+      Backup.Assign(fProject);
+      form2.GetProjectFromLCL(fProject);
+      fProject.Change();
+      HideStartupInfo;
+      If (Not CalculateProject()) And WasLoaded Then Begin
+        // Die Units auf dem Bildschirm passen nicht zu den neuen Einstellungen
+        fProject.Assign(Backup);
+        UpdateCaption;
+        StatusBar1.Panels[1].Text := 'Canceled, the settings were not changed';
+      End;
+    Finally
+      Backup.Free;
+    End;
   End;
 End;
 
@@ -1302,24 +1605,33 @@ Var
   i, j, si, ei, OldCount, NewCount: Integer;
   n: TNode;
   NewUnits, NewExternals: TIntegerDynArray;
-  //s: String;
+  s: String;
 Begin
   // 1. Alle bisherigen als "ungültig" markieren
   OldCount := GraphBox1.Graph.NodeCount;
   GraphBox1.Graph.DelallEdges;
   GraphBox1.Graph.MarkAllNodesAsNotAdded;
+  // Ist ein Name nicht mehr eindeutig, dann behält die 1. Unit mit diesem Namen den bisherigen Knoten (und damit dessen Position)
+  For i := 0 To high(fFiles) Do Begin
+    s := ExtractFileNameOnly(fFiles[i].Filename);
+    If (fFiles[i].UnitName = s) Or (UnitIndex(s) <> -1) Or (GraphBox1.Graph.GetNodeIndexByName(fFiles[i].UnitName) <> -1) Then Continue;
+    j := GraphBox1.Graph.GetNodeIndexByName(s);
+    If j = -1 Then Continue;
+    n := GraphBox1.Graph.Node[j];
+    n.Name := fFiles[i].UnitName;
+    n.Caption := fFiles[i].UnitName;
+    GraphBox1.Graph.Node[j] := n;
+  End;
   // 2. Alle Beziehungen eintragen
   For i := 0 To high(fFiles) Do Begin
-    // TODO: Start here with Fixing, the known Bug!
-    //si := GraphBox1.Graph.AddNode(ExtractRelativePath(fProject.RootFolder, fFiles[i].Filename), ExtractFileNameOnly(fFiles[i].filename)); // Die Datei ist teil des Projektes, also muss sie auch eine Node bekommen !
-    si := GraphBox1.Graph.AddNode(ExtractFileNameOnly(fFiles[i].filename), ExtractFileNameOnly(fFiles[i].filename)); // Die Datei ist teil des Projektes, also muss sie auch eine Node bekommen !
-    For j := 0 To high(fFiles[i].FileInfo.aUses) Do Begin
-      ei := GraphBox1.Graph.AddNode(fFiles[i].FileInfo.aUses[j], fFiles[i].FileInfo.aUses[j]);
+    si := GraphBox1.Graph.AddNode(fFiles[i].UnitName, fFiles[i].UnitName); // Die Datei ist teil des Projektes, also muss sie auch eine Node bekommen !
+    For j := 0 To high(fFiles[i].UsesNames) Do Begin
+      ei := GraphBox1.Graph.AddNode(fFiles[i].UsesNames[j], fFiles[i].UsesNames[j]);
       GraphBox1.Graph.AddEdge(si, ei, clblack, Nil, true);
     End;
-    For j := 0 To high(fFiles[i].FileInfo.aImplementationUses) Do Begin
-      ei := GraphBox1.Graph.AddNode(fFiles[i].FileInfo.aImplementationUses[j], fFiles[i].FileInfo.aImplementationUses[j]);
-      GraphBox1.Graph.AddEdge(si, ei, clred, Nil, true);
+    For j := 0 To high(fFiles[i].ImplementationUsesNames) Do Begin
+      ei := GraphBox1.Graph.AddNode(fFiles[i].ImplementationUsesNames[j], fFiles[i].ImplementationUsesNames[j]);
+      GraphBox1.Graph.AddEdge(si, ei, ColorImplementationUse, Nil, true);
     End;
   End;
   // 3. Alle die nicht erneut hinzugefügt wurden fliegen wieder raus
@@ -1330,7 +1642,7 @@ Begin
   // Alle Knoten die zwar eingetragen sind, aber nicht in der FileList stehen werden nun Grau eingefärbt, damit kann man dann gleich "Fehlkonfigurationen" sehen..
   For i := 0 To GraphBox1.Graph.NodeCount - 1 Do Begin
     n := GraphBox1.Graph.Node[i];
-    If NameInList(fFiles, GraphBox1.Graph.Node[i].Name) = -1 Then Begin
+    If UnitIndex(GraphBox1.Graph.Node[i].Name) = -1 Then Begin
       n.Color := ColorExternal;
       n.Visible := MenuItem63.Checked; // Hide Externals via default
       If i >= GraphBox1.Graph.NodeCount - NewCount Then Begin
@@ -1380,7 +1692,7 @@ Begin
   Panel1.Visible := true;
   MenuItem66Click(Nil); // Die Unit Liste, wenn sie gewünscht ist
   // Ohne Fokus springt dieser beim 1. Klick ins Suchfeld und schließt damit das gerade geöffnete Menü wieder
-  If Panel1.CanFocus Then Panel1.SetFocus;
+  If Visible And Panel1.CanFocus Then Panel1.SetFocus;
 End;
 
 Procedure TForm1.OnIdle(Sender: TObject; Var Done: Boolean);
@@ -1490,7 +1802,7 @@ Begin
     u.Name := GraphBox1.Graph.GetNodeName(i);
     u.NodeIndex := i;
     If (filter <> '') And (pos(filter, lowercase(u.Name)) = 0) Then Continue;
-    index := NameInList(fFiles, u.Name);
+    index := UnitIndex(u.Name);
     u.External := index = -1;
     If u.External And (Not MenuItem63.Checked) Then Continue;
     u.Lines := 0;
@@ -1547,7 +1859,7 @@ Procedure TForm1.UpdateDetails;
     Root := TreeView1.Items.Add(Nil, aCaption + ' (' + inttostr(List.Count) + ')');
     For IsExternal := false To true Do Begin // Die Units des Projektes zuerst
       For k := 0 To List.Count - 1 Do Begin
-        If (NameInList(fFiles, List[k]) = -1) <> IsExternal Then Continue;
+        If (UnitIndex(List[k]) = -1) <> IsExternal Then Continue;
         Node := TreeView1.Items.AddChild(Root, List[k] + IfThen(IsExternal, ' (external)', ''));
         Node.Data := Pointer(PtrUInt(GraphBox1.Graph.GetNodeIndexByName(List[k]) + 1)); // +1 damit Nil = Kein Knoten
       End;
@@ -1590,7 +1902,7 @@ Begin
     0: Label6.Caption := 'Select a unit to see its dependencies.';
     1: Begin
         n := GraphBox1.Graph.Node[SelIndex];
-        index := NameInList(fFiles, n.Name);
+        index := UnitIndex(n.Name);
         If index = -1 Then Begin
           Label6.Caption := n.Name + LineEnding + 'not part of the project';
         End
@@ -1747,7 +2059,7 @@ Begin
   End;
   // Wer von einer älteren Version kommt hat noch keine Liste, aber ggf. ein letztes Projekt
   s := IniPropStorage1.ReadString('LastProject', '');
-  If (fRecent.Count = 0) And (s <> '') And FileExists(s) Then fRecent.Add(s);
+  If (fRecent.Count = 0) And (s <> '') And ProjectExists(s) Then fRecent.Add(s);
 End;
 
 Procedure TForm1.AddRecent(aFilename: String);
@@ -1810,7 +2122,7 @@ Var
 Begin
   If (Index < 0) Or (Index >= fRecent.Count) Then exit;
   fn := fRecent[Index];
-  If Not FileExists(fn) Then Begin
+  If Not ProjectExists(fn) Then Begin
     showmessage('Error, could not find: ' + fn + LineEnding + 'It will be removed from the list.');
     RemoveRecent(fn);
     exit;
@@ -1880,7 +2192,7 @@ Begin
   For i := 0 To GraphBox1.Graph.NodeCount - 1 Do Begin
     If (i <> NodeIndex) And EdgeExists(i, NodeIndex) Then inc(UsedBy);
   End;
-  index := NameInList(fFiles, GraphBox1.Graph.GetNodeName(NodeIndex));
+  index := UnitIndex(GraphBox1.Graph.GetNodeName(NodeIndex));
   If index = -1 Then Begin
     result := GraphBox1.Graph.GetNodeName(NodeIndex) + ' (not part of the project)' + LineEnding +
       'used by ' + inttostr(UsedBy) + ' units';
@@ -1901,7 +2213,7 @@ Var
   index, i: Integer;
 Begin
   result := clNone;
-  index := NameInList(fFiles, GraphBox1.Graph.GetNodeName(NodeIndex));
+  index := UnitIndex(GraphBox1.Graph.GetNodeName(NodeIndex));
   If index = -1 Then exit;
   i := MostComplexMethod(index);
   If i <> -1 Then result := CCToColor(fProject.CCColors, fFiles[index].Methods[i].CC);
@@ -1952,7 +2264,7 @@ Begin
    // 2. Es ist was angewählt, dann nur die
   For i := 0 To GraphBox1.Graph.NodeCount - 1 Do Begin
     If GraphBox1.Graph.Node[i].Selected Then Begin
-      index := NameInList(fFiles, GraphBox1.Graph.Node[i].Name);
+      index := UnitIndex(GraphBox1.Graph.Node[i].Name);
       If index <> -1 Then Begin
         setlength(result, high(result) + 2);
         result[high(result)] := fFiles[index];
@@ -1973,12 +2285,13 @@ Begin
     aComplexity: result := Form5;
     aCallgraph: result := Form8;
     aCharts: result := Form11;
+    aRisks: result := Form15;
   End;
 End;
 
 Function TForm1.LoadAnalysis(aAnalysis: TAnalysis): Boolean;
 Const
-  Titles: Array[TAnalysis] Of String = ('Code statistics', 'Class hierarchy', 'Cyclomatic complexity', 'Callgraph (beta)', 'Chart statistics');
+  Titles: Array[TAnalysis] Of String = ('Code statistics', 'Class hierarchy', 'Cyclomatic complexity', 'Callgraph (beta)', 'Chart statistics', 'Risks');
 Var
   List: TProjectFilesInfo;
   i, j: Integer;
@@ -1998,7 +2311,7 @@ Begin
           List[high(List)] := fFiles[j];
           If length(List) <= 3 Then Begin
             If s <> '' Then s := s + ', ';
-            s := s + ExtractFileNameOnly(fFiles[j].Filename);
+            s := s + fFiles[j].UnitName;
           End;
           break;
         End;
@@ -2013,7 +2326,8 @@ Begin
     aClasses: Form3.LoadClasses(List, fProject);
     aComplexity: Form5.LoadFunctions(List, fProject);
     aCallgraph: Form8.CreateCallerList(List, fProject);
-    aCharts: Form11.InitCharts(List, fProject);
+    aCharts: Form11.InitCharts(fFiles, List, fProject);
+    aRisks: Form15.LoadRisks(fFiles, List, fProject);
   End;
   AnalysisForm(aAnalysis).Caption := Titles[aAnalysis] + ': ' + s;
   If aAnalysis = aStatistics Then Form6.Caption := 'Code statistics per unit: ' + s;
@@ -2072,68 +2386,131 @@ Begin
   StatusBar1.Panels[1].Text := 'The source code was changed, press F5 to update the analysis';
 End;
 
-Procedure TForm1.CalculateProject;
+Function TForm1.CalculateProject: Boolean;
+Const
+  MaxErrors = 15; // Mehr passt nicht sinnvoll in eine Meldung
 Var
   FileList: TFileList;
-  PathList: TPathList;
-  i, j, Missing, Lines, Methods: Integer;
-  FPCParser: TFPCParser;
-  f: TProjectFileInfo;
+  PathList, NamePaths: TPathList;
+  i, j, Missing, Lines, Methods, ErrorCount, Ambiguous: Integer;
+  Infos: TProjectFilesInfo;
+  Filenames: TStringArray;
   t: Int64;
   SearchPaths: TStringlist;
-  Errors: String;
+  FolderScan: TFolderScan;
+  ParserScan: TParserScan;
+  Errors, e: String;
 Begin
-  Screen.Cursor := crHourGlass;
-  t := GetTickCount64;
+  result := false;
+  If fProject.ScanFolder And ((fProject.RootFolder = '') Or (Not DirectoryExists(fProject.RootFolder))) Then Begin
+    ShowError('Error, could not find the project folder: ' + fProject.RootFolder);
+    exit;
+  End;
   Missing := 0;
   Lines := 0;
   Methods := 0;
   Errors := '';
-  fFiles := Nil;
-  FileList := GetFileList(fProject.RootFolder, fProject.LPISource, RelativeFileListToAbsoluteFileList(fProject.RootFolder, fProject.Files));
-  PathList := GetSearchPathList(fProject.RootFolder, fProject.LPISource, RelativePathListToAbsolutePathList(fProject.RootFolder, fProject.SearchPaths));
-  // Store Searchpathlist relative
+  ErrorCount := 0;
+  Infos := Nil;
+  Filenames := Nil;
+  FolderScan := Nil;
+  ParserScan := Nil;
   SearchPaths := TStringList.Create;
-  SearchPaths.Add(IncludeTrailingPathDelimiter(fProject.RootFolder));
-  For i := 0 To high(PathList) Do Begin
-    SearchPaths.Add(IncludeTrailingPathDelimiter(PathList[i].Path));
-    PathList[i].Path := ExcludeTrailingPathDelimiter(ExtractRelativePath(fProject.RootFolder, PathList[i].Path));
-  End;
-  fProject.SearchPaths := PathList;
-  FPCParser := TFPCParser.Create;
-  For i := 0 To high(FileList) Do Begin
-    If FileList[i].Enabled Then Begin
-      f.Filename := ExtractRelativePath(IncludeTrailingPathDelimiter(fProject.RootFolder), FileList[i].FileName);
-      If FPCParser.ParseFile(FileList[i].FileName, SearchPaths) Then Begin
-        f.FileInfo := FPCParser.FileInfo;
-        f.Methods := FPCParser.ProcInfos;
-        setlength(fFiles, high(fFiles) + 2);
-        fFiles[high(fFiles)] := f;
-        Lines := Lines + f.FileInfo.NumberOfTotalLines;
-        Methods := Methods + length(f.Methods);
-      End
-      Else Begin
-        Errors := Errors + LineEnding + f.Filename + ': ' + FPCParser.LastError;
+  GraphBox1.EmptyText := 'Reading files ...';
+  Screen.Cursor := crHourGlass;
+  Try
+    t := GetTickCount64;
+    // 1. Welche Dateien sollen ausgewertet werden ?
+    If fProject.ScanFolder Then Begin
+      FolderScan := TFolderScan.Create(fProject.RootFolder);
+      If Not Form14.Run(FolderScan) Then Begin
+        StatusBar1.Panels[1].Text := 'Canceled, press F5 to read the files';
+        exit;
       End;
+      FileList := GetFileList(fProject.RootFolder, fProject.LPISource, RelativeFileListToAbsoluteFileList(fProject.RootFolder, fProject.Files), FolderScan.Files);
+      PathList := GetSearchPathList(fProject.RootFolder, fProject.LPISource, RelativePathListToAbsolutePathList(fProject.RootFolder, fProject.SearchPaths), FolderScan.Paths);
     End
-    Else If Not FileExists(FileList[i].FileName) Then Begin
-      // Fehlt die Datei nur, oder hat sie der User abgeschaltet ?
-      inc(Missing);
-      For j := 0 To high(fProject.Files) Do Begin
-        If (Not fProject.Files[j].Enabled) And (ConcatRelativePath(fProject.RootFolder, fProject.Files[j].FileName) = FileList[i].FileName) Then Begin
-          dec(Missing);
-          break;
+    Else Begin
+      FileList := GetFileList(fProject.RootFolder, fProject.LPISource, RelativeFileListToAbsoluteFileList(fProject.RootFolder, fProject.Files), Nil);
+      PathList := GetSearchPathList(fProject.RootFolder, fProject.LPISource, RelativePathListToAbsolutePathList(fProject.RootFolder, fProject.SearchPaths), Nil);
+    End;
+    SearchPaths.Add(IncludeTrailingPathDelimiter(fProject.RootFolder));
+    For i := 0 To high(PathList) Do Begin
+      SearchPaths.Add(IncludeTrailingPathDelimiter(PathList[i].Path));
+    End;
+    For i := 0 To high(FileList) Do Begin
+      If FileList[i].Enabled Then Begin
+        setlength(Filenames, length(Filenames) + 1);
+        Filenames[high(Filenames)] := FileList[i].FileName;
+      End
+      Else If Not FileExists(FileList[i].FileName) Then Begin
+        // Fehlt die Datei nur, oder hat sie der User abgeschaltet ?
+        inc(Missing);
+        For j := 0 To high(fProject.Files) Do Begin
+          If (Not fProject.Files[j].Enabled) And (ConcatRelativePath(fProject.RootFolder, fProject.Files[j].FileName) = FileList[i].FileName) Then Begin
+            dec(Missing);
+            break;
+          End;
         End;
       End;
     End;
+    // 2. Einlesen
+    ParserScan := TParserScan.Create(Filenames, SearchPaths);
+    If Not Form14.Run(ParserScan) Then Begin
+      StatusBar1.Panels[1].Text := 'Canceled, press F5 to read the files';
+      exit;
+    End;
+    For i := 0 To high(Filenames) Do Begin
+      If ParserScan.Results[i].Parsed Then Begin
+        setlength(Infos, length(Infos) + 1);
+        Infos[high(Infos)].Filename := ExtractRelativePath(IncludeTrailingPathDelimiter(fProject.RootFolder), Filenames[i]);
+        Infos[high(Infos)].FileInfo := ParserScan.Results[i].FileInfo;
+        Infos[high(Infos)].Methods := ParserScan.Results[i].Methods;
+        Lines := Lines + ParserScan.Results[i].FileInfo.NumberOfTotalLines;
+        Methods := Methods + length(ParserScan.Results[i].Methods);
+      End
+      Else Begin
+        inc(ErrorCount);
+        e := ParserScan.Results[i].Error;
+        If e = '' Then e := 'unknown error';
+        If ErrorCount <= MaxErrors Then Begin
+          Errors := Errors + LineEnding + ExtractRelativePath(IncludeTrailingPathDelimiter(fProject.RootFolder), Filenames[i]) + ': ' + e;
+        End;
+      End;
+    End;
+    // 3. Übernehmen
+    NamePaths := PathList;
+    If fProject.LPISource <> '' Then Begin // Der Ordner der .lpi Datei kommt vor allen Suchpfaden
+      NamePaths := Nil;
+      setlength(NamePaths, length(PathList) + 1);
+      NamePaths[0].FromLPI := true;
+      NamePaths[0].Path := ExtractFilePath(ConcatRelativePath(fProject.RootFolder, fProject.LPISource));
+      For i := 0 To high(PathList) Do NamePaths[i + 1] := PathList[i];
+    End;
+    Ambiguous := AssignUnitNames(Infos, fProject.RootFolder, NamePaths);
+    // Store Searchpathlist relative
+    For i := 0 To high(PathList) Do Begin
+      PathList[i].Path := ExcludeTrailingPathDelimiter(ExtractRelativePath(fProject.RootFolder, PathList[i].Path));
+    End;
+    fProject.SearchPaths := PathList;
+    SetFileInfos(Infos);
+    GraphBox1.EmptyText := EmptyGraphText;
+    StatusBar1.Panels[1].Text := 'Arranging units ...';
+    StatusBar1.Update;
+    UpdateFileDependencies;
+    t := GetTickCount64 - t;
+  Finally
+    Screen.Cursor := crDefault;
+    GraphBox1.EmptyText := EmptyGraphText;
+    SearchPaths.free;
+    FolderScan.free;
+    ParserScan.free;
   End;
-  SearchPaths.free;
-  FPCParser.free;
-  UpdateFileDependencies;
-  t := GetTickCount64 - t;
-  Screen.Cursor := crDefault;
+  fMissingFiles := Missing;
+  fFailedFiles := ErrorCount;
   fProjectInfo := format('%d units, %d lines, %d methods, ', [length(fFiles), Lines, Methods]);
   If Missing > 0 Then fProjectInfo := fProjectInfo + format('%d files not found, ', [Missing]);
+  If Ambiguous > 0 Then fProjectInfo := fProjectInfo + format('%d units share their name with others, ', [Ambiguous]);
   fProjectInfo := fProjectInfo + format('loaded in %dms', [t]);
   GraphBox1.LegendStripes := 'complexity of the most complex method';
   GraphBox1.SetLegendStripeColors([fProject.CCColors.ColorGood, fProject.CCColors.ColorModerate, fProject.CCColors.ColorComplex, fProject.CCColors.ColorUnstable]);
@@ -2141,9 +2518,18 @@ Begin
   UpdateUnitList;
   GraphboxSelectionChanged(Nil);
   UpdateAnalyses;
-  If Errors <> '' Then Begin
-    showmessage('The following files could not be analyzed:' + Errors);
+  If ErrorCount > 0 Then Begin
+    If ErrorCount > MaxErrors Then Errors := Errors + LineEnding + format('... and %d more', [ErrorCount - MaxErrors]);
+    ShowError('The following files could not be analyzed:' + Errors);
   End;
+  result := true;
+End;
+
+Procedure TForm1.RememberProject(Const aFilename: String);
+Begin
+  If IsReportMode() Then exit; // Die Kommandozeile soll an den Einstellungen nichts ändern
+  IniPropStorage1.WriteString('LastProject', aFilename);
+  AddRecent(aFilename);
 End;
 
 Procedure TForm1.LoadProject(aFilename: String);
@@ -2155,8 +2541,12 @@ Var
   node: TNode;
 Begin
   aFilename := ExpandFileName(aFilename);
+  If DirectoryExists(aFilename) Then Begin
+    ImportFolder(aFilename);
+    exit;
+  End;
   If Not FileExists(aFilename) Then Begin
-    showmessage('Error, could not find: ' + aFilename);
+    ShowError('Error, could not find: ' + aFilename);
     exit;
   End;
   If lowercase(ExtractFileExt(aFilename)) = '.lpi' Then Begin
@@ -2167,15 +2557,14 @@ Begin
   ini := TIniFile.Create(aFilename);
   If Not ini.SectionExists('General') Then Begin
     ini.free;
-    showmessage('Error, this is neither a FPC Understand project (.fpu) nor a Lazarus project (.lpi):' + LineEnding + aFilename);
+    ShowError('Error, this is neither a FPC Understand project (.fpu), a Lazarus project (.lpi) nor a folder:' + LineEnding + aFilename);
     exit;
   End;
   ini.free;
   CloseAnalyses;
   HideStartupInfo;
-  IniPropStorage1.WriteString('LastProject', aFilename);
-  AddRecent(aFilename);
-  fProject.LoadFromFile(aFilename);
+  RememberProject(aFilename);
+  fProject.LoadFromFile(aFilename, IsReportMode());
   // Laden der der Knoten Informationen
   ini := TIniFile.Create(aFilename);
   GraphBox1.Graph.Clear;
@@ -2183,7 +2572,6 @@ Begin
     x := ini.ReadInteger('Nodes', 'Node' + inttostr(i) + 'X', 0);
     y := ini.ReadInteger('Nodes', 'Node' + inttostr(i) + 'Y', 0);
     n := ini.ReadString('Nodes', 'Node' + inttostr(i) + 'Name', '');
-    // TODO: Add code here, that handles the new naming of nodes
     index := GraphBox1.Graph.AddNode(n, n);
     node := GraphBox1.Graph.Node[index];
     node.Position.X := x;
@@ -2191,7 +2579,10 @@ Begin
     GraphBox1.Graph.Node[index] := node;
   End;
   ini.free;
-  CalculateProject;
+  If Not CalculateProject() Then Begin
+    CloseProject; // Ein nur halb geladenes Projekt könnte sonst gespeichert werden
+    exit;
+  End;
   GraphBox1.FitToWindow(0.5);
 End;
 
@@ -2204,11 +2595,34 @@ Begin
   fProject.Name := ExtractFileNameOnly(aFilename);
   fProject.RootFolder := ExtractFilePath(aFilename);
   fProject.LPISource := ExtractFileName(aFilename);
-  IniPropStorage1.WriteString('LastProject', aFilename);
-  AddRecent(aFilename);
+  RememberProject(aFilename);
   HideStartupInfo;
-  CalculateProject;
+  If Not CalculateProject() Then Begin
+    CloseProject;
+    exit;
+  End;
   fProject.NotChanged(); // So lange der User nichts gemacht hat, gibt es auch nichts was verloren gehen könnte
+  UpdateCaption;
+End;
+
+Procedure TForm1.ImportFolder(aFolder: String);
+Begin
+  // Alle Pascal Dateien eines Ordners als neues Projekt
+  aFolder := ChompPathDelim(aFolder);
+  CloseAnalyses;
+  fProject.Clear;
+  GraphBox1.Graph.Clear;
+  fProject.Name := ExtractFileName(aFolder);
+  If fProject.Name = '' Then fProject.Name := aFolder; // Ein ganzes Laufwerk
+  fProject.RootFolder := aFolder;
+  fProject.ScanFolder := true;
+  RememberProject(aFolder);
+  HideStartupInfo;
+  If Not CalculateProject() Then Begin
+    CloseProject;
+    exit;
+  End;
+  fProject.NotChanged(); // Siehe ImportLPI
   UpdateCaption;
 End;
 
@@ -2236,8 +2650,7 @@ Begin
     fProject.Change(); // Ohne die Knoten ist das Projekt noch nicht komplett gespeichert
     Raise;
   End;
-  IniPropStorage1.WriteString('LastProject', aFilename);
-  AddRecent(aFilename);
+  RememberProject(aFilename);
   UpdateCaption;
   StatusBar1.Panels[0].Text := 'Saved: ' + aFilename;
 End;

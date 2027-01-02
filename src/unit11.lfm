@@ -4,443 +4,93 @@ object Form11: TForm11
   Top = 124
   Width = 1129
   Caption = 'Form11'
-  ChildSizing.EnlargeHorizontal = crsHomogenousChildResize
-  ChildSizing.EnlargeVertical = crsHomogenousChildResize
-  ChildSizing.Layout = cclLeftToRightThenTopToBottom
-  ChildSizing.ControlsPerLine = 3
   ClientHeight = 710
   ClientWidth = 1129
   KeyPreview = True
   Position = poScreenCenter
   LCLVersion = '4.99.0.0'
   OnCreate = FormCreate
+  OnDestroy = FormDestroy
   OnKeyDown = FormKeyDown
-  object GroupBox1: TGroupBox
+  object Panel1: TPanel
     Left = 0
-    Height = 379
+    Height = 710
     Top = 0
-    Width = 316
-    ClientHeight = 377
-    ClientWidth = 314
+    Width = 210
+    Align = alLeft
+    BevelOuter = bvNone
+    ClientHeight = 710
+    ClientWidth = 210
     TabOrder = 0
-    object Label1: TLabel
-      Left = 0
-      Height = 24
-      Top = 0
-      Width = 314
-      Align = alTop
-      BorderSpacing.Left = 8
-      BorderSpacing.Top = 2
-      Caption = 'Line breakdown'
-      Font.Height = -19
-      ParentFont = False
+    object ListBox1: TListBox
+      Left = 4
+      Height = 669
+      Top = 4
+      Width = 202
+      Align = alClient
+      BorderSpacing.Around = 4
+      ItemHeight = 0
+      OnClick = ListBox1Click
+      TabOrder = 0
+      TopIndex = -1
     end
-    object Shape1: TShape
-      Left = 8
-      Height = 20
-      Top = 40
-      Width = 50
-      Brush.Color = 16744448
-    end
-    object Shape2: TShape
-      Left = 8
-      Height = 20
-      Top = 64
-      Width = 50
-      Brush.Color = clGreen
-    end
-    object Shape3: TShape
-      Left = 8
-      Height = 20
-      Top = 88
-      Width = 50
-      Brush.Color = clMaroon
-    end
-    object Label3: TLabel
-      Left = 72
-      Height = 16
-      Top = 45
-      Width = 31
-      Caption = 'Code'
-    end
-    object Label4: TLabel
-      Left = 72
-      Height = 16
-      Top = 69
-      Width = 58
-      Caption = 'Comment'
-    end
-    object Label5: TLabel
-      Left = 72
-      Height = 16
-      Top = 93
-      Width = 35
-      Caption = 'Blank'
-    end
-    object Label6: TLabel
-      Left = 152
-      Height = 16
-      Top = 45
-      Width = 41
-      Caption = 'Label6'
-    end
-    object Label7: TLabel
-      Left = 152
-      Height = 16
-      Top = 69
-      Width = 41
-      Caption = 'Label7'
-    end
-    object Label8: TLabel
-      Left = 152
-      Height = 16
-      Top = 93
-      Width = 41
-      Caption = 'Label8'
-    end
-    object ToggleBox1: TToggleBox
-      Left = 238
-      Height = 25
-      Hint = 'Show only this chart / show all charts (Esc)'
-      Top = 2
-      Width = 72
-      Anchors = [akTop, akRight]
-      Caption = 'Enlarge'
+    object Button1: TButton
+      Left = 4
+      Height = 29
+      Hint = 'Save the shown chart as SVG or PNG'
+      Top = 677
+      Width = 202
+      Align = alBottom
+      BorderSpacing.Around = 4
+      Caption = 'Save chart as image ...'
+      Enabled = False
+      OnClick = Button1Click
       ParentShowHint = False
       ShowHint = True
-      TabOrder = 0
-      OnChange = ToggleBoxChange
+      TabOrder = 1
     end
   end
-  object GroupBox2: TGroupBox
-    Left = 316
-    Height = 379
+  object Splitter1: TSplitter
+    Left = 210
+    Height = 710
     Top = 0
-    Width = 407
-    ClientHeight = 377
-    ClientWidth = 405
+    Width = 5
+  end
+  object ScrollBox1: TScrollBox
+    Left = 215
+    Height = 710
+    Top = 0
+    Width = 914
+    HorzScrollBar.Page = 105
+    HorzScrollBar.Tracking = True
+    VertScrollBar.Page = 105
+    VertScrollBar.Tracking = True
+    Align = alClient
+    BorderStyle = bsNone
+    ClientHeight = 710
+    ClientWidth = 914
+    Color = clWhite
+    ParentColor = False
     TabOrder = 1
-    object Label2: TLabel
+    OnResize = ScrollBox1Resize
+    object PaintBox1: TPaintBox
       Left = 0
-      Height = 24
+      Height = 105
       Top = 0
-      Width = 405
-      Align = alTop
-      BorderSpacing.Left = 8
-      BorderSpacing.Top = 2
-      Caption = 'Directory structure'
-      Font.Height = -19
-      ParentFont = False
-    end
-    object Label9: TLabel
-      Left = 16
-      Height = 16
-      Top = 45
-      Width = 175
-      Caption = 'Segment size by lines of code'
-    end
-    object ToggleBox2: TToggleBox
-      Left = 329
-      Height = 25
-      Hint = 'Show only this chart / show all charts (Esc)'
-      Top = 2
-      Width = 72
-      Anchors = [akTop, akRight]
-      Caption = 'Enlarge'
+      Width = 105
       ParentShowHint = False
       ShowHint = True
-      TabOrder = 0
-      OnChange = ToggleBoxChange
-    end
-    object Label19: TLabel
-      Left = 341
-      Height = 16
-      Top = 45
-      Width = 49
-      Alignment = taRightJustify
-      Anchors = [akTop, akRight]
-      Caption = 'Label19'
+      OnDblClick = PaintBox1DblClick
+      OnMouseDown = PaintBox1MouseDown
+      OnMouseMove = PaintBox1MouseMove
+      OnPaint = PaintBox1Paint
     end
   end
-  object GroupBox3: TGroupBox
-    Left = 723
-    Height = 379
-    Top = 0
-    Width = 406
-    ClientHeight = 377
-    ClientWidth = 404
-    TabOrder = 2
-    object Label10: TLabel
-      Left = 0
-      Height = 24
-      Top = 0
-      Width = 404
-      Align = alTop
-      BorderSpacing.Left = 8
-      BorderSpacing.Top = 2
-      Caption = 'Most complex methods'
-      Font.Height = -19
-      ParentFont = False
-    end
-    object ToggleBox3: TToggleBox
-      Left = 328
-      Height = 25
-      Hint = 'Show only this chart / show all charts (Esc)'
-      Top = 2
-      Width = 72
-      Anchors = [akTop, akRight]
-      Caption = 'Enlarge'
-      ParentShowHint = False
-      ShowHint = True
-      TabOrder = 0
-      OnChange = ToggleBoxChange
-    end
-    object Label11: TLabel
-      Left = 16
-      Height = 16
-      Top = 45
-      Width = 267
-      Caption = 'Complexity by the McCabe cyclomatic Metric'
-    end
-    object Label20: TLabel
-      Left = 343
-      Height = 16
-      Top = 45
-      Width = 49
-      Alignment = taRightJustify
-      Anchors = [akTop, akRight]
-      Caption = 'Label20'
-    end
-  end
-  object GroupBox4: TGroupBox
-    Left = 0
-    Height = 331
-    Top = 379
-    Width = 316
-    ClientHeight = 329
-    ClientWidth = 314
-    TabOrder = 3
-    object Label12: TLabel
-      Left = 0
-      Height = 24
-      Top = 0
-      Width = 314
-      Align = alTop
-      BorderSpacing.Left = 8
-      BorderSpacing.Top = 2
-      Caption = 'Largest methods'
-      Font.Height = -19
-      ParentFont = False
-    end
-    object ToggleBox4: TToggleBox
-      Left = 238
-      Height = 25
-      Hint = 'Show only this chart / show all charts (Esc)'
-      Top = 2
-      Width = 72
-      Anchors = [akTop, akRight]
-      Caption = 'Enlarge'
-      ParentShowHint = False
-      ShowHint = True
-      TabOrder = 0
-      OnChange = ToggleBoxChange
-    end
-    object Label15: TLabel
-      Left = 16
-      Height = 16
-      Top = 45
-      Width = 121
-      Caption = 'Height by total lines'
-    end
-    object Chart1: TChart
-      Left = 0
-      Height = 260
-      Top = 69
-      Width = 314
-      AxisList = <      
-        item
-          Marks.Format = '%0:.0f'
-          Marks.LabelBrush.Style = bsClear
-          Marks.Style = smsCustom
-          Minors = <>
-          Title.LabelFont.Orientation = 900
-          Title.LabelBrush.Style = bsClear
-        end      
-        item
-          Visible = False
-          Alignment = calBottom
-          Marks.LabelBrush.Style = bsClear
-          Minors = <>
-          Title.LabelBrush.Style = bsClear
-        end>
-      Title.Text.Strings = (
-        'TAChart'
-      )
-      Toolset = ChartToolset1
-      Anchors = [akTop, akLeft, akRight, akBottom]
-      ParentShowHint = False
-      ShowHint = True
-      OnDblClick = Chart1DblClick
-      object Chart1BarSeries1: TBarSeries
-        BarBrush.Color = clRed
-      end
-    end
-    object Label21: TLabel
-      Left = 253
-      Height = 16
-      Top = 45
-      Width = 49
-      Anchors = [akTop, akRight]
-      Caption = 'Label21'
-    end
-  end
-  object GroupBox5: TGroupBox
-    Left = 316
-    Height = 331
-    Top = 379
-    Width = 407
-    ClientHeight = 329
-    ClientWidth = 405
-    TabOrder = 4
-    object Label13: TLabel
-      Left = 0
-      Height = 24
-      Top = 0
-      Width = 405
-      Align = alTop
-      BorderSpacing.Left = 8
-      BorderSpacing.Top = 2
-      Caption = 'Most complex files'
-      Font.Height = -19
-      ParentFont = False
-    end
-    object ToggleBox5: TToggleBox
-      Left = 329
-      Height = 25
-      Hint = 'Show only this chart / show all charts (Esc)'
-      Top = 2
-      Width = 72
-      Anchors = [akTop, akRight]
-      Caption = 'Enlarge'
-      ParentShowHint = False
-      ShowHint = True
-      TabOrder = 0
-      OnChange = ToggleBoxChange
-    end
-    object Label16: TLabel
-      Left = 16
-      Height = 1
-      Top = 45
-      Width = 1
-    end
-    object Label18: TLabel
-      Left = 16
-      Height = 16
-      Top = 45
-      Width = 267
-      Caption = 'Complexity by the McCabe cyclomatic Metric'
-    end
-    object Label22: TLabel
-      Left = 341
-      Height = 16
-      Top = 45
-      Width = 49
-      Anchors = [akTop, akRight]
-      Caption = 'Label22'
-    end
-  end
-  object GroupBox6: TGroupBox
-    Left = 723
-    Height = 331
-    Top = 379
-    Width = 406
-    ClientHeight = 329
-    ClientWidth = 404
-    TabOrder = 5
-    object Label14: TLabel
-      Left = 0
-      Height = 24
-      Top = 0
-      Width = 404
-      Align = alTop
-      BorderSpacing.Left = 8
-      BorderSpacing.Top = 2
-      Caption = 'Largest files'
-      Font.Height = -19
-      ParentFont = False
-    end
-    object ToggleBox6: TToggleBox
-      Left = 328
-      Height = 25
-      Hint = 'Show only this chart / show all charts (Esc)'
-      Top = 2
-      Width = 72
-      Anchors = [akTop, akRight]
-      Caption = 'Enlarge'
-      ParentShowHint = False
-      ShowHint = True
-      TabOrder = 0
-      OnChange = ToggleBoxChange
-    end
-    object Label17: TLabel
-      Left = 16
-      Height = 16
-      Top = 45
-      Width = 121
-      Caption = 'Height by total lines'
-    end
-    object Chart2: TChart
-      Left = 0
-      Height = 260
-      Top = 69
-      Width = 404
-      AxisList = <      
-        item
-          Marks.Format = '%0:.0f'
-          Marks.LabelBrush.Style = bsClear
-          Marks.Style = smsCustom
-          Minors = <>
-          Title.LabelFont.Orientation = 900
-          Title.LabelBrush.Style = bsClear
-        end      
-        item
-          Visible = False
-          Alignment = calBottom
-          Marks.LabelBrush.Style = bsClear
-          Minors = <>
-          Title.LabelBrush.Style = bsClear
-        end>
-      Title.Text.Strings = (
-        'TAChart'
-      )
-      Toolset = ChartToolset2
-      Anchors = [akTop, akLeft, akRight, akBottom]
-      OnDblClick = Chart2DblClick
-      object Chart2BarSeries1: TBarSeries
-        BarBrush.Color = clRed
-      end
-    end
-    object Label23: TLabel
-      Left = 343
-      Height = 16
-      Top = 45
-      Width = 49
-      Anchors = [akTop, akRight]
-      Caption = 'Label23'
-    end
-  end
-  object ChartToolset1: TChartToolset
-    Left = 88
-    Top = 536
-    object ChartToolset1DataPointHintTool1: TDataPointHintTool
-      OnHint = ChartToolset1DataPointHintTool1Hint
-    end
-  end
-  object ChartToolset2: TChartToolset
-    Left = 824
-    Top = 528
-    object ChartToolset1DataPointHintTool2: TDataPointHintTool
-      OnHint = ChartToolset1DataPointHintTool2Hint
-    end
+  object SaveDialog1: TSaveDialog
+    DefaultExt = '.svg'
+    Filter = 'Vector graphic|*.svg|Image|*.png'
+    Options = [ofOverwritePrompt, ofEnableSizing, ofViewDetail]
+    Left = 264
+    Top = 64
   end
 end
