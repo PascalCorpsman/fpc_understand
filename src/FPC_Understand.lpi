@@ -107,9 +107,6 @@
         <PackageName Value="SynEdit"/>
       </Item>
       <Item>
-        <PackageName Value="TAChartLazarusPkg"/>
-      </Item>
-      <Item>
         <PackageName Value="laz.virtualtreeview_package"/>
       </Item>
       <Item>
@@ -242,15 +239,7 @@
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="..\Sample\Graphik\ucirclepackchart.pas"/>
-        <IsPartOfProject Value="True"/>
-      </Unit>
-      <Unit>
         <Filename Value="..\Sample\Graphik\ugraphs.pas"/>
-        <IsPartOfProject Value="True"/>
-      </Unit>
-      <Unit>
-        <Filename Value="..\Sample\Graphik\usunburstchart.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
@@ -283,6 +272,10 @@
       </Unit>
       <Unit>
         <Filename Value="udrawing.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="uprojectcharts.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>

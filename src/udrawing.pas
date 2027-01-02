@@ -714,6 +714,14 @@ Procedure TDrawing.PaintTo(Const aCanvas: TCanvas; Const aDest: TRect;
     End;
   End;
 
+  // RestoreDC stellt auch Schrift und Pinsel zurück, davon weiß der Canvas aber nichts und würde die falschen weiter benutzen
+  Procedure ForgetState;
+  Begin
+    aCanvas.Font.Height := aCanvas.Font.Height - 1;
+    aCanvas.Brush.Style := bsSolid;
+    aCanvas.Brush.Style := bsClear;
+  End;
+
   Function ToPixels(Const p: TDrawPoints; dx, dy: Integer): TPointArray;
   Var
     k: Integer;
@@ -845,12 +853,16 @@ Begin
         Else Begin
           aCanvas.TextOut(x - w, y - h, Text);
         End;
-        If k <> -1 Then RestoreDC(aCanvas.Handle, k);
+        If k <> -1 Then Begin
+          RestoreDC(aCanvas.Handle, k);
+          ForgetState;
+        End;
       End;
     End;
     aCanvas.TextStyle := Style;
   Finally
     RestoreDC(aCanvas.Handle, saved);
+    ForgetState;
     Raster.Free;
     Bitmap.Free;
     Raw.FreeData;

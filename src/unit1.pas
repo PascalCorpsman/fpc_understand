@@ -2186,7 +2186,7 @@ Begin
     aClasses: Form3.LoadClasses(List, fProject);
     aComplexity: Form5.LoadFunctions(List, fProject);
     aCallgraph: Form8.CreateCallerList(List, fProject);
-    aCharts: Form11.InitCharts(List, fProject);
+    aCharts: Form11.InitCharts(fFiles, List, fProject);
     aRisks: Form15.LoadRisks(fFiles, List, fProject);
   End;
   AnalysisForm(aAnalysis).Caption := Titles[aAnalysis] + ': ' + s;
