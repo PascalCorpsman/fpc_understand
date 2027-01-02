@@ -1151,6 +1151,8 @@ Begin
 End;
 
 Procedure TGraphView.ArrangeComponent(Const Nodes: TIntegerDynArray);
+Const
+  HugeGraph = 1000; // Ab so vielen Knoten würden die optischen Feinheiten viele Sekunden dauern
 Var
   LvlGraph: TLvlGraph;
   LvlNodes: Array Of TLvlGraphNode;
@@ -1177,12 +1179,12 @@ Begin
   End;
   LvlGraph.CreateTopologicalLevels(False, True);
   LvlGraph.MarkBackEdges;
-  LvlGraph.MinimizeEdgeLens(False);
+  If length(Nodes) < HugeGraph Then LvlGraph.MinimizeEdgeLens(False);
   LvlGraph.LimitLevelHeights(max(6, ceil(sqrt(length(Nodes)) * 1.2)), 0);
   If length(Nodes) < 250 Then Begin
     LvlGraph.SplitLongEdges(lgesSeparate);
   End
-  Else Begin
+  Else If length(Nodes) < HugeGraph Then Begin
     LvlGraph.SplitLongEdges(lgesMergeHighest); // Viel weniger Hilfsknoten, sonst rechnet MinimizeCrossings zu lange
   End;
   LvlGraph.MinimizeCrossings;
