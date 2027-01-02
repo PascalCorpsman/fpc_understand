@@ -2,44 +2,97 @@ object Form5: TForm5
   Left = 347
   Height = 645
   Top = 107
-  Width = 943
+  Width = 1130
   Caption = 'Form5'
   ClientHeight = 645
-  ClientWidth = 943
+  ClientWidth = 1130
   Position = poScreenCenter
   LCLVersion = '3.99.0.0'
   OnCreate = FormCreate
+  OnShow = FormShow
+  object Panel3: TPanel
+    Left = 0
+    Height = 41
+    Top = 0
+    Width = 1130
+    Align = alTop
+    BevelOuter = bvNone
+    ClientHeight = 41
+    ClientWidth = 1130
+    TabOrder = 0
+    object Edit1: TEdit
+      Left = 8
+      Height = 25
+      Hint = 'Shows only the methods which contain this text in class or name'
+      Top = 8
+      Width = 248
+      OnChange = Edit1Change
+      ParentShowHint = False
+      ShowHint = True
+      TabOrder = 0
+      TextHint = 'Search class or method'
+    end
+    object CheckBox1: TCheckBox
+      AnchorSideLeft.Control = Edit1
+      AnchorSideLeft.Side = asrBottom
+      AnchorSideTop.Control = Edit1
+      AnchorSideTop.Side = asrCenter
+      Left = 268
+      Height = 19
+      Top = 11
+      Width = 124
+      BorderSpacing.Left = 12
+      Caption = 'Hide simple methods'
+      OnChange = Edit1Change
+      ParentShowHint = False
+      ShowHint = True
+      TabOrder = 1
+    end
+    object Label1: TLabel
+      AnchorSideTop.Control = Edit1
+      AnchorSideTop.Side = asrCenter
+      Left = 1083
+      Height = 15
+      Top = 13
+      Width = 39
+      Alignment = taRightJustify
+      Anchors = [akTop, akRight]
+      Caption = 'Label1'
+    end
+  end
   object Panel1: TPanel
     Left = 0
-    Height = 600
-    Top = 0
-    Width = 943
+    Height = 555
+    Top = 41
+    Width = 1130
     Align = alClient
-    Caption = 'Panel1'
-    ClientHeight = 600
-    ClientWidth = 943
-    TabOrder = 0
+    BevelOuter = bvNone
+    ClientHeight = 555
+    ClientWidth = 1130
+    TabOrder = 1
     object ListBox1: TListBox
-      Left = 1
-      Height = 598
-      Top = 1
-      Width = 216
+      Left = 8
+      Height = 555
+      Top = 0
+      Width = 180
       Align = alLeft
+      BorderSpacing.Left = 8
       ItemHeight = 0
       TabOrder = 0
       OnClick = ListBox1Click
     end
     object StringGrid1: TStringGrid
-      Left = 222
-      Height = 598
-      Top = 1
-      Width = 720
+      Left = 193
+      Height = 555
+      Top = 0
+      Width = 929
       Align = alClient
+      BorderSpacing.Right = 8
       ColCount = 8
+      ColumnClickSorts = True
       Columns = <      
         item
           Title.Caption = 'Filename'
-          Visible = False
         end      
         item
           Title.Caption = 'Kind'
@@ -51,49 +104,72 @@ object Form5: TForm5
           Title.Caption = 'Name'
         end      
         item
+          Alignment = taRightJustify
           Title.Caption = 'Complexity'
         end      
         item
-          Title.Caption = 'CaseComplexity'
+          Alignment = taRightJustify
+          Title.Caption = 'Case Complexity'
         end      
         item
+          Alignment = taRightJustify
           Title.Caption = 'Line'
         end      
         item
+          Alignment = taRightJustify
           Title.Caption = 'Length'
         end>
       FixedCols = 0
-      Options = [goFixedVertLine, goFixedHorzLine, goVertLine, goHorzLine, goRangeSelect, goRowSelect, goSmoothScroll]
+      Options = [goFixedVertLine, goFixedHorzLine, goVertLine, goHorzLine, goRangeSelect, goColSizing, goRowSelect, goDblClickAutoSize, goSmoothScroll]
       PopupMenu = PopupMenu1
       TabOrder = 1
       OnCompareCells = StringGrid1CompareCells
       OnDblClick = StringGrid1DblClick
-      OnHeaderClick = StringGrid1HeaderClick
+      OnKeyDown = StringGrid1KeyDown
       OnPrepareCanvas = StringGrid1PrepareCanvas
     end
     object Splitter1: TSplitter
-      Left = 217
-      Height = 598
-      Top = 1
+      Left = 188
+      Height = 555
+      Top = 0
       Width = 5
     end
   end
   object Panel2: TPanel
     Left = 0
-    Height = 45
-    Top = 600
-    Width = 943
+    Height = 49
+    Top = 596
+    Width = 1130
     Align = alBottom
-    Caption = 'Panel2'
-    ClientHeight = 45
-    ClientWidth = 943
-    TabOrder = 1
-    object Button1: TButton
+    BevelOuter = bvNone
+    ClientHeight = 49
+    ClientWidth = 1130
+    TabOrder = 2
+    object PaintBox1: TPaintBox
       Left = 8
-      Height = 25
+      Height = 37
+      Hint = 'Cyclomatic complexity by McCabe = 1 + number of decisions (if, while, for, case, ..) of a method.'#10'The limits can be changed in the project settings.'
+      Top = 6
+      Width = 1006
+      Align = alClient
+      BorderSpacing.Left = 8
+      BorderSpacing.Top = 6
+      BorderSpacing.Right = 8
+      BorderSpacing.Bottom = 6
+      ParentShowHint = False
+      ShowHint = True
+      OnPaint = PaintBox1Paint
+    end
+    object Button1: TButton
+      Left = 1022
+      Height = 33
       Top = 8
-      Width = 926
-      Anchors = [akTop, akLeft, akRight, akBottom]
+      Width = 100
+      Align = alRight
+      BorderSpacing.Top = 8
+      BorderSpacing.Right = 8
+      BorderSpacing.Bottom = 8
+      Cancel = True
       Caption = 'Close'
       TabOrder = 0
       OnClick = Button1Click
@@ -118,6 +194,7 @@ object Form5: TForm5
   object SaveDialog1: TSaveDialog
     DefaultExt = '.csv'
     Filter = 'CSV-File|*.csv|All|*.*'
+    Options = [ofOverwritePrompt, ofEnableSizing, ofViewDetail]
     Left = 256
     Top = 232
   end

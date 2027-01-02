@@ -61,7 +61,7 @@ Uses LCLType, LazFileUtils, ufpc_understand;
 Procedure TForm7.FormCreate(Sender: TObject);
 Begin
   caption := '.lpi editor';
-  label1.caption := 'Filelist';
+  label1.caption := 'Files of the Lazarus project (checked = part of the project):';
   Constraints.MinHeight := Height;
   Constraints.MinWidth := Width;
   lpiFile := TDOMXML.Create;
@@ -74,36 +74,28 @@ End;
 
 Procedure TForm7.Button1Click(Sender: TObject);
 Var
-  units, unitfile, ip: TDomNode;
+  units, unitfile: TDomNode;
   index: integer;
 Begin
   // OK
   // Übernehmen der IsPartOf Attribute
   units := lpiFile.DocumentElement.FindPath('CONFIG.ProjectOptions.units');
-  unitfile := units.FirstChild;
+  unitfile := Nil;
+  If assigned(units) Then unitfile := units.FirstChild; // Ein Projekt ohne Dateien
   index := 0;
   While assigned(unitfile) Do Begin
-    If CheckListBox1.Items.Count <= index Then Begin
-      Raise exception.Create('Error invalid index in Array.');
-    End;
-    If CheckListBox1.Checked[index] Then Begin
-      // Is Part = True und rein !
-      ip := unitfile.FindNode('IsPartOfProject');
-      If Not assigned(ip) Then Begin
-        ip := unitfile.AddChild('IsPartOfProject', '');
+    If assigned(unitfile.FindNode('Filename')) Then Begin // Siehe LoadLPIFile
+      If CheckListBox1.Items.Count <= index Then Begin
+        Raise exception.Create('Error invalid index in Array.');
       End;
-      ip.AttributeValue['Value'] := 'True';
-    End
-    Else Begin
-      // Is part = False oder raus werfen
-      ip := unitfile.FindNode('IsPartOfProject');
-      If assigned(ip) Then ip.free;
+      If GetIsPartOfProject(lpiFile, unitfile) <> CheckListBox1.Checked[index] Then Begin
+        SetIsPartOfProject(lpiFile, unitfile, CheckListBox1.Checked[index]);
+      End;
+      inc(index);
     End;
     unitfile := units.NextSibling;
-    inc(index);
   End;
-  lpiFile.Indent := '  ';
-  lpiFile.SaveToFile(fFilename);
+  SaveLPIFile(lpiFile, fFilename);
   ModalResult := mrOK;
 End;
 
@@ -114,7 +106,7 @@ Var
 Begin
   // Remove Selected from file Project
   If CheckListBox1.ItemIndex = -1 Then Begin
-    showmessage('Error, nothing selected.');
+    showmessage('Please select the file to remove first.');
     exit;
   End;
   // 1. Einen "echten" Dateinamen daraus machen.
@@ -163,12 +155,12 @@ End;
 
 Procedure TForm7.LoadLPIFile(aFilename: String);
 Var
-  units, unitfile, fn, ip: TDomNode;
+  units, unitfile, fn: TDomNode;
   f: String;
-  isPart: Boolean;
 Begin
   ProjectPathDelim := '/';
   fFilename := aFilename;
+  caption := 'Edit ' + ExtractFileName(aFilename);
   lpiFile.LoadFromFile(aFilename);
   ProjectPathDelim := GetPathDelimFromLPIFile(lpiFile);
   CheckListBox1.Clear;
@@ -179,16 +171,8 @@ Begin
     fn := unitfile.FindNode('Filename');
     If assigned(fn) Then Begin
       f := fn.AttributeValue['Value'];
-      ip := unitfile.FindNode('IsPartOfProject');
-      isPart := true;
-      If assigned(ip) Then Begin
-        If lowercase(ip.AttributeValue['Value']) <> 'true' Then isPart := false;
-      End
-      Else Begin
-        isPart := false;
-      End;
       CheckListBox1.items.add(f);
-      CheckListBox1.Checked[CheckListBox1.Items.Count - 1] := isPart;
+      CheckListBox1.Checked[CheckListBox1.Items.Count - 1] := GetIsPartOfProject(lpiFile, unitfile);
     End;
     unitfile := units.NextSibling;
   End;

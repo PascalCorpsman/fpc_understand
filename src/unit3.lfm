@@ -10,18 +10,37 @@ object Form3: TForm3
   LCLVersion = '4.99.0.0'
   OnCreate = FormCreate
   OnDestroy = FormDestroy
+  OnShow = FormShow
+  object Edit1: TEdit
+    Left = 8
+    Height = 25
+    Hint = 'Type a part of the name, Enter selects the next match'
+    Top = 8
+    Width = 960
+    Align = alTop
+    BorderSpacing.Around = 8
+    OnChange = Edit1Change
+    OnKeyDown = Edit1KeyDown
+    ParentShowHint = False
+    ShowHint = True
+    TabOrder = 0
+    TextHint = 'Search class'
+  end
   object LazVirtualStringTree1: TLazVirtualStringTree
     Cursor = 63
     Left = 8
-    Height = 232
-    Top = 8
-    Width = 900
+    Height = 499
+    Top = 41
+    Width = 960
+    Align = alClient
+    BorderSpacing.Left = 8
+    BorderSpacing.Right = 8
     DefaultText = 'Node'
-    Header.AutoSizeIndex = 0
+    Header.AutoSizeIndex = 1
     Header.Columns = <    
       item
         Position = 0
-        Text = 'Class'
+        Text = 'Class (implemented interfaces)'
         Width = 300
       end    
       item
@@ -33,23 +52,39 @@ object Form3: TForm3
         Position = 2
         Text = 'Line'
       end>
-    Header.Height = 41
-    Header.Options = [hoColumnResize, hoShowSortGlyphs, hoVisible, hoAutoSpring]
+    Header.Height = 25
+    Header.Options = [hoAutoResize, hoColumnResize, hoShowSortGlyphs, hoVisible, hoAutoSpring]
     PopupMenu = PopupMenu1
-    TabOrder = 0
+    TabOrder = 1
     OnDblClick = LazVirtualStringTree1DblClick
     OnFreeNode = LazVirtualStringTree1FreeNode
     OnGetText = LazVirtualStringTree1GetText
+    OnPaintText = LazVirtualStringTree1PaintText
     OnGetNodeDataSize = LazVirtualStringTree1GetNodeDataSize
+    OnKeyDown = LazVirtualStringTree1KeyDown
   end
-  object Button1: TButton
-    Left = 24
-    Height = 25
-    Top = 360
-    Width = 75
-    Caption = 'OK'
-    TabOrder = 1
-    OnClick = Button1Click
+  object Panel1: TPanel
+    Left = 0
+    Height = 49
+    Top = 540
+    Width = 976
+    Align = alBottom
+    BevelOuter = bvNone
+    ClientHeight = 49
+    ClientWidth = 976
+    TabOrder = 2
+    object Button1: TButton
+      Left = 868
+      Height = 33
+      Top = 8
+      Width = 100
+      Align = alRight
+      BorderSpacing.Around = 8
+      Cancel = True
+      Caption = 'Close'
+      TabOrder = 0
+      OnClick = Button1Click
+    end
   end
   object StatusBar1: TStatusBar
     Left = 0
@@ -72,6 +107,14 @@ object Form3: TForm3
       Caption = 'Open code'
       OnClick = LazVirtualStringTree1DblClick
     end
+    object MenuItem3: TMenuItem
+      Caption = 'Expand all'
+      OnClick = MenuItem3Click
+    end
+    object MenuItem4: TMenuItem
+      Caption = 'Collapse all'
+      OnClick = MenuItem4Click
+    end
     object MenuItem1: TMenuItem
       Caption = 'Export as .csv'
       OnClick = MenuItem1Click
@@ -80,6 +123,7 @@ object Form3: TForm3
   object SaveDialog1: TSaveDialog
     DefaultExt = '.csv'
     Filter = 'CSV-File|*.csv|All|*.*'
+    Options = [ofOverwritePrompt, ofEnableSizing, ofViewDetail]
     Left = 200
     Top = 176
   end

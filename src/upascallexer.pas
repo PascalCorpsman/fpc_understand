@@ -1,7 +1,7 @@
 (******************************************************************************)
 (* upascallexer                                                    19.04.2023 *)
 (*                                                                            *)
-(* Version     : 0.09                                                         *)
+(* Version     : 0.10                                                         *)
 (*                                                                            *)
 (* Author      : Uwe Schächterle (Corpsman)                                   *)
 (*                                                                            *)
@@ -31,6 +31,13 @@
 (*               0.07 - OS independant CRLF detection                         *)
 (*               0.08 - ADD Parsedline to TToken                              *)
 (*               0.09 - FIX: Linecounting                                     *)
+(*               0.10 - FIX: Linecounting was off by one on Linux and after   *)
+(*                           lines ending with ( : . < > / or a string        *)
+(*                      FIX: tokens directly in front of a "/" got lost       *)
+(*                      FIX: code in front of a {$I ...} got lost, commented  *)
+(*                           {$I ...} was included, endless recursion if a    *)
+(*                           file includes itself                             *)
+(*                      FIX: keyword list was not sorted                      *)
 (*                                                                            *)
 (******************************************************************************)
 Unit upascallexer;
@@ -94,6 +101,8 @@ Function TokenKindToString(Const Kind: TTokenKind): String;
 Function IsKeyWord(Value: String): Boolean;
 
 Implementation
+
+Uses math, strutils;
 
 Const
   Separators = [#0..' '];
@@ -172,9 +181,9 @@ Const
     'published',
     'raise',
     'record',
+    'register',
     'reintroduce',
     'repeat',
-    'register',
     'safecall',
     'set',
     'shl',
@@ -401,7 +410,6 @@ Type
     , slt // Zum Erkennen < oder <>, <=,
     , sgt // zum Erkennen > oder >=
     );
-  tLineEnding = (leWindows, leLinux, leMac, leUnknown);
 
   {.$DEFINE DEBUG_LINE}
 Var
@@ -411,13 +419,22 @@ Var
   : Char;
   CommentDetphCounter: Integer;
   i, mSize: Int64;
-  le: tLineEnding;
   LineContainPrintableChar, nlfound: Boolean;
+  Unreaded: Boolean; // True, if c was put back by UnReadChar
 {$IFDEF DEBUG_LINE}
   lastLastLine, LastLine: String; // Debug
 {$ENDIF}
+
+  Procedure UnReadChar();
+  Begin
+    // Put the "lookahead" back to the Readqueue and treat it as not "readed"
+    Stream.Position := Stream.Position - 1;
+    dec(i);
+    State := sCollectToken;
+    Unreaded := true;
+  End;
+
 Begin
-  le := leUnknown;
   aToken := '';
   BlockLineCounting := 0;
   State := sCollectToken;
@@ -436,6 +453,7 @@ Begin
 {$ENDIF}
   While i < mSize Do Begin
     pc := c;
+    Unreaded := false;
     Stream.Read(c, sizeof(c));
 {$IFDEF DEBUG_LINE}
     LastLine := LastLine + c;
@@ -449,7 +467,10 @@ Begin
                 aToken := c;
                 State := sBraceComment;
               End;
-            '/': State := sFirstDash;
+            '/': Begin
+                HToken();
+                State := sFirstDash;
+              End;
             '(': Begin
                 HToken;
                 state := sFirstBrace;
@@ -526,10 +547,7 @@ Begin
           Else Begin
             aToken := '/';
             HToken;
-            // Put the "lookahead" back to the Readqueue and treat it as not "readed"
-            Stream.Position := Stream.Position - 1;
-            dec(i);
-            State := sCollectToken;
+            UnReadChar();
           End;
         End;
       sDashComment: Begin
@@ -550,10 +568,7 @@ Begin
           Else Begin
             aToken := '(';
             HToken;
-            // Put the "lookahead" back to the Readqueue and treat it as not "readed"
-            Stream.Position := Stream.Position - 1;
-            dec(i);
-            State := sCollectToken;
+            UnReadChar();
           End;
         End;
       sBraceStarComment: Begin
@@ -599,10 +614,7 @@ Begin
           Else Begin
             aToken := ':';
             HToken;
-            // Put the "lookahead" back to the Readqueue and treat it as not "readed"
-            Stream.Position := Stream.Position - 1;
-            dec(i);
-            State := sCollectToken;
+            UnReadChar();
           End;
         End;
       slt: Begin
@@ -614,10 +626,7 @@ Begin
           Else Begin
             aToken := '<';
             HToken;
-            // Put the "lookahead" back to the Readqueue and treat it as not "readed"
-            Stream.Position := Stream.Position - 1;
-            dec(i);
-            State := sCollectToken;
+            UnReadChar();
           End;
         End;
       sgt: Begin
@@ -629,10 +638,7 @@ Begin
           Else Begin
             aToken := '>';
             HToken;
-            // Put the "lookahead" back to the Readqueue and treat it as not "readed"
-            Stream.Position := Stream.Position - 1;
-            dec(i);
-            State := sCollectToken;
+            UnReadChar();
           End;
         End;
       sDot: Begin
@@ -644,10 +650,7 @@ Begin
           Else Begin
             aToken := '.';
             HToken;
-            // Put the "lookahead" back to the Readqueue and treat it as not "readed"
-            Stream.Position := Stream.Position - 1;
-            dec(i);
-            State := sCollectToken;
+            UnReadChar();
           End;
         End;
       sString: Begin
@@ -677,10 +680,7 @@ Begin
             // The String terminated regularly
             aToken := '''' + aToken + '''';
             HToken;
-            // Put the "lookahead" back to the Readqueue and treat it as not "readed"
-            Stream.Position := Stream.Position - 1;
-            dec(i);
-            State := sCollectToken;
+            UnReadChar();
           End;
         End;
     Else Begin
@@ -688,58 +688,14 @@ Begin
       End;
     End;
     (*
-     * 1. erkennen des LB Styles
+     * CR LF, LF and CR are all exactly one linebreak: a CR always counts, a LF only if it does not belong to a CR.
+     * A character that was put back will be read again and is counted then.
      *)
-    If (le = leUnknown) And (pc In lb) Then Begin
-      // Heuristic to detect OS-LineEnding
-      If (pc = CR) And (c = LF) Then Begin
-        le := leWindows;
-        //inc(aEmptyLine);
-      End
-      Else Begin
-        If le = leUnknown Then Begin
-          If pc = LF Then Begin
-            le := leLinux;
-          End
-          Else Begin
-            le := leMac;
-          End;
-          //inc(aEmptyLine);
-        End;
-      End;
-    End;
-    (*
-     * 2. erkennen anhand des LB-Styles von 2 Aufeinander Folgenden Linebreaks
-     *)
-    (*
-     * This code does not detect a line of spaces as empty line!
-     *)
-    nlfound := false;
     LineContainPrintableChar := LineContainPrintableChar Or (ord(c) > 32);
-    Case le Of
-      leWindows: Begin
-          If (pc = cr) And (c = lf) Then Begin
-            If Not LineContainPrintableChar Then
-              inc(aEmptyLine);
-            nlfound := true;
-          End;
-        End;
-      leLinux: Begin
-          If (c = lf) Then Begin
-            If Not LineContainPrintableChar Then
-              inc(aEmptyLine);
-            nlfound := true;
-          End;
-        End;
-      leMac: Begin
-          If (c = CR) Then Begin
-            If Not LineContainPrintableChar Then
-              inc(aEmptyLine);
-            nlfound := true;
-          End;
-        End;
-    End;
+    nlfound := (Not Unreaded) And ((c = CR) Or ((c = LF) And (pc <> CR)));
     If nlfound Then Begin
+      If Not LineContainPrintableChar Then
+        inc(aEmptyLine);
       LineContainPrintableChar := false;
 {$IFDEF DEBUG_LINE}
       LastLastLine := LastLine;
@@ -763,26 +719,39 @@ Begin
 End;
 
 Procedure TPascalLexer.LexFile(Const Filename: String);
+Var
+  OpenFiles: TStringList; // Alle Dateien die gerade aufgelöst werden, verhindert Endlosrekursionen
+
   Procedure IncludeIncludes(Const Content: TStringList);
   Var
     sl2: TStringList;
-    i: integer;
-    s, t: String;
+    i, p, l: integer;
+    s, t, u: String;
   Begin
-    If (pos('{$I ', content.text) <> 0) Then Begin
-      For i := content.Count - 1 Downto 0 Do Begin
-        If pos('{$I ', content[i]) <> 0 Then Begin
-          s := content[i];
-          s := copy(s, pos('{$I ', s) + 4, length(s));
-          t := copy(s, pos('}', s) + 1, length(s)); // Retten dessen was nach dem Include kommt.
-          s := copy(s, 1, pos('}', s) - 1);
-          s := trim(s);
-          s := OnResolveFileRequest(self, s);
-          If s <> '' Then Begin
-            sl2 := TStringList.Create;
+    For i := content.Count - 1 Downto 0 Do Begin
+      // Von Hinten nach Vorne, es kann mehrere Includes in einer Zeile geben
+      p := length(content[i]) + 1;
+      While p > 1 Do Begin
+        u := uppercase(copy(content[i], 1, p - 1));
+        p := max(RPos('{$I ', u), RPos('{$INCLUDE ', u));
+        If (p = 0) Or (pos('//', copy(u, 1, p - 1)) <> 0) Then break; // Nichts mehr da, oder auskommentiert
+        s := copy(content[i], p, length(content[i]));
+        l := pos('}', s);
+        If l = 0 Then continue;
+        t := copy(s, l + 1, length(s)); // Retten dessen was nach dem Include kommt.
+        s := trim(copy(s, pos(' ', s) + 1, l - pos(' ', s) - 1));
+        If (length(s) > 2) And (s[1] = '''') Then s := copy(s, 2, length(s) - 2);
+        If pos('%', s) = 1 Then continue; // {$I %DATE%} und Co
+        s := OnResolveFileRequest(self, s);
+        If (s <> '') And (OpenFiles.IndexOf(s) = -1) Then Begin
+          sl2 := TStringList.Create;
+          OpenFiles.Add(s);
+          Try
             sl2.LoadFromFile(s);
             IncludeIncludes(sl2); // Falls includes, includes machen ..
-            content[i] := ' ~DisableLineCounter~ ' + sl2.Text + ' ~EnableLineCounter~ ' + t;
+            content[i] := copy(content[i], 1, p - 1) + ' ~DisableLineCounter~ ' + sl2.Text + ' ~EnableLineCounter~ ' + t;
+          Finally
+            OpenFiles.Delete(OpenFiles.Count - 1);
             sl2.free;
           End;
         End;
@@ -800,7 +769,13 @@ Begin
     sl.LoadFromFile(Filename);
     // Rekursives Auflösen der Includierten Dateien
     If assigned(OnResolveFileRequest) Then Begin
-      IncludeIncludes(sl);
+      OpenFiles := TStringList.Create;
+      Try
+        OpenFiles.Add(Filename);
+        IncludeIncludes(sl);
+      Finally
+        OpenFiles.free;
+      End;
     End;
     m := TMemoryStream.Create;
     sl.SaveToStream(m);

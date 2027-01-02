@@ -1,7 +1,7 @@
 (******************************************************************************)
 (* ugraphs.pas                                                     23.11.2022 *)
 (*                                                                            *)
-(* Version     : 0.04                                                         *)
+(* Version     : 0.05                                                         *)
 (*                                                                            *)
 (* Author      : Uwe Schächterle (Corpsman)                                   *)
 (*                                                                            *)
@@ -26,6 +26,9 @@
 (*               0.02 - Node Color                                            *)
 (*               0.03 - use Caption instead of Name for Dimension calculation *)
 (*               0.04 - Support für Offset                                    *)
+(*               0.05 - FIX: AV if OnDrawEdge was set, but not                *)
+(*                           OnDrawEdgeCaption                                *)
+(*                      FIX: GetNodeIndex returned the covered node           *)
 (*                                                                            *)
 (******************************************************************************)
 Unit ugraphs;
@@ -604,7 +607,7 @@ Begin
     If Fnodes[i].Visible Then Begin
       For j := 0 To high(Fnodes[i].Edges) Do Begin // Rendern aller Kanten zu anderen Knoten
         If (Fnodes[Fnodes[i].Edges[j].EndIndex].Visible) And (Fnodes[i].Edges[j].EdgeCaption <> '') Then Begin
-          If assigned(OnDrawEdge) Then Begin
+          If assigned(OnDrawEdgeCaption) Then Begin
             drawIt := Not OnDrawEdgeCaption(self, canvas, ei + j);
           End
           Else Begin
@@ -841,7 +844,7 @@ Var
   xx, yy, w, h: Integer;
 Begin
   result := -1;
-  For i := 0 To high(Fnodes) Do Begin
+  For i := high(Fnodes) Downto 0 Do Begin // Rückwärts, da die letzten Knoten beim Zeichnen oben liegen
     s := Fnodes[i].Caption;
     w := canvas.TextWidth(s) + 2 * DefaultTextborderX;
     h := canvas.TextHeight(s) + 2 * DefaultTextborderY;

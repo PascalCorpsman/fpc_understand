@@ -19,23 +19,39 @@ Unit Unit4;
 Interface
 
 Uses
-  Classes, SysUtils, Forms, Controls, Graphics, Dialogs, StdCtrls,
-  ufpc_understand;
+  Classes, SysUtils, Forms, Controls, Graphics, Dialogs, StdCtrls, ExtCtrls,
+  Grids, Menus, ufpc_understand;
 
 Type
+
+  TStatisticLine = Record
+    Level: Integer; // Stufe der Complexity für die Einfärbung, -1 = keine
+    Filename: String; // Was beim Doppelklick geöffnet werden soll, '' = nichts
+    Line: Integer;
+  End;
 
   { TForm4 }
 
   TForm4 = Class(TForm)
     Button1: TButton;
     Button2: TButton;
-    Memo1: TMemo;
+    MenuItem1: TMenuItem;
+    Panel1: TPanel;
+    PopupMenu1: TPopupMenu;
+    StringGrid1: TStringGrid;
     Procedure Button1Click(Sender: TObject);
     Procedure Button2Click(Sender: TObject);
     Procedure FormCreate(Sender: TObject);
+    Procedure MenuItem1Click(Sender: TObject);
+    Procedure StringGrid1DblClick(Sender: TObject);
+    Procedure StringGrid1PrepareCanvas(Sender: TObject; aCol, aRow: Integer;
+      aState: TGridDrawState);
   private
     fColors: TCCColors;
     fProject: TProject;
+    fLines: Array Of TStatisticLine; // Index = Zeile in StringGrid1
+    Procedure AddLine(aName, aValue, aInfo: String; aLevel: Integer = -1);
+    Procedure AddMethod(aName, aMethod, aFilename: String; aCC, aLine: Integer);
   public
     Function CountFiles(aList: TProjectFilesInfo; Project: TProject): Boolean;
   End;
@@ -47,7 +63,11 @@ Implementation
 
 {$R *.lfm}
 
-Uses unit6, ufpcparser, Math;
+Uses unit6, ufpcparser, Math
+  , Unit13 // Code Window
+  , ugraphview
+  , uformtools
+  ;
 
 { TForm4 }
 
@@ -59,22 +79,76 @@ End;
 Procedure TForm4.Button2Click(Sender: TObject);
 Begin
   // Details
-  form6.SetColors(fColors);
-  form6.StringGrid1.AutoSizeColumns;
-  form6.ShowModal;
+  ShowToolWindow(form6);
 End;
 
 Procedure TForm4.FormCreate(Sender: TObject);
 Begin
-  caption := 'Code Statistics';
-  button1.Align := alBottom;
-  button2.Align := alBottom;
-  Memo1.Align := alClient;
+  caption := 'Code statistics';
+End;
+
+Procedure TForm4.MenuItem1Click(Sender: TObject);
+Begin
+  // Copy to clipboard
+  StringGrid1.CopyToClipboard();
+End;
+
+Procedure TForm4.StringGrid1DblClick(Sender: TObject);
+Begin
+  // Open Code
+  If (StringGrid1.Row >= 0) And (StringGrid1.Row <= high(fLines)) Then Begin
+    If fLines[StringGrid1.Row].Filename <> '' Then Begin
+      form13.OpenFile(fProject, fLines[StringGrid1.Row].Filename, fLines[StringGrid1.Row].Line);
+    End;
+  End;
+End;
+
+Procedure TForm4.StringGrid1PrepareCanvas(Sender: TObject; aCol, aRow: Integer;
+  aState: TGridDrawState);
+Begin
+  If gdSelected In aState Then exit;
+  If (aCol = 1) And (aRow <= high(fLines)) Then Begin
+    If fLines[aRow].Level <> -1 Then Begin
+      StringGrid1.Canvas.Brush.Color := CCLevelToColor(fColors, fLines[aRow].Level);
+      StringGrid1.Canvas.Font.Color := ReadableTextColor(StringGrid1.Canvas.Brush.Color);
+    End;
+  End;
+End;
+
+Procedure TForm4.AddLine(aName, aValue, aInfo: String; aLevel: Integer);
+Var
+  i: Integer;
+Begin
+  i := length(fLines);
+  setlength(fLines, i + 1);
+  fLines[i].Level := aLevel;
+  fLines[i].Filename := '';
+  fLines[i].Line := -1;
+  StringGrid1.RowCount := i + 1;
+  StringGrid1.Cells[0, i] := aName;
+  StringGrid1.Cells[1, i] := aValue;
+  StringGrid1.Cells[2, i] := aInfo;
+End;
+
+Procedure TForm4.AddMethod(aName, aMethod, aFilename: String; aCC,
+  aLine: Integer);
+Begin
+  AddLine(aName, inttostr(aCC), aMethod + ' (' + aFilename + ')', CCToLevel(fColors, aCC));
+  fLines[high(fLines)].Filename := aFilename;
+  fLines[high(fLines)].Line := aLine;
 End;
 
 Function TForm4.CountFiles(aList: TProjectFilesInfo; Project: TProject
   ): Boolean;
+
+  Function Percent(Value, Total: Integer): String;
+  Begin
+    result := format('%0.1f%%', [100 * Value / max(1, Total)]);
+  End;
+
 Var
+  minCCLine, maxCCLine: Integer;
+  Levels: Array[0..3] Of Integer;
   j, minCC, i, MethodeCount, CCSum, maxCC: Integer;
   minCCName, maxCCName, minCCFileName, maxCCFileName: String;
   ClassCount: Integer;
@@ -83,7 +157,6 @@ Var
   lmaxCC, lCCSum: Integer;
 Begin
   fProject := Project;
-  form6.fProject := Project;
   result := false;
   If high(aList) = -1 Then exit;
   fColors := Project.CCColors;
@@ -95,13 +168,16 @@ Begin
   maxCCName := '';
   minCCFileName := '';
   maxCCFileName := '';
+  minCCLine := -1;
+  maxCCLine := -1;
+  For i := 0 To high(Levels) Do Levels[i] := 0;
   ClassCount := 0;
   FileCount := 0;
   NumberOfCodeLines := 0;
   NumberofCommentLines := 0;
   TotalLines := 0;
   EmptyLines := 0;
-  form6.ClearGrid;
+  form6.ClearGrid(Project);
   For i := 0 To high(aList) Do Begin
     ClassCount := ClassCount + length(alist[i].FileInfo.aClasses);
     NumberOfCodeLines := NumberOfCodeLines + alist[i].FileInfo.NumberOfCodeLines;
@@ -116,9 +192,11 @@ Begin
       CCSum := CCSum + alist[i].Methods[j].CC;
       lCCSum := lCCSum + alist[i].Methods[j].CC;
       lmaxCC := max(lmaxCC, alist[i].Methods[j].CC);
+      inc(Levels[CCToLevel(fColors, alist[i].Methods[j].CC)]);
       If alist[i].Methods[j].CC < minCC Then Begin
         minCC := alist[i].Methods[j].CC;
-        minCCFileName := alist[i].Methods[j].Filename;
+        minCCFileName := alist[i].Filename;
+        minCCLine := alist[i].Methods[j].BeginLineInFile;
         If alist[i].Methods[j].ClassName <> '' Then Begin
           minCCName := alist[i].Methods[j].ClassName + '.' + alist[i].Methods[j].Name;
         End
@@ -128,7 +206,8 @@ Begin
       End;
       If alist[i].Methods[j].CC > maxCC Then Begin
         maxCC := alist[i].Methods[j].CC;
-        maxCCFileName := alist[i].Methods[j].Filename;
+        maxCCFileName := alist[i].Filename;
+        maxCCLine := alist[i].Methods[j].BeginLineInFile;
         If alist[i].Methods[j].ClassName <> '' Then Begin
           maxCCName := alist[i].Methods[j].ClassName + '.' + alist[i].Methods[j].Name;
         End
@@ -140,29 +219,30 @@ Begin
     // Fürs Detail
     Form6.AddDataset(alist[i].FileName, alist[i].FileInfo, length(alist[i].Methods), lCCSum / max(1, length(alist[i].Methods)), lmaxCC);
   End;
-  memo1.clear;
-  memo1.lines.add(format('Comment lines    : %8d', [NumberofCommentLines]));
-  memo1.lines.add(format('Sourceode lines  : %8d', [NumberOfCodeLines]));
-  memo1.lines.add(format('Empty lines      : %8d', [EmptyLines]));
-  memo1.lines.add(format('Total lines      : %8d', [TotalLines]));
-  memo1.lines.add('');
-  memo1.lines.add(format('Number of classes: %8d', [ClassCount]));
-  memo1.lines.add(format('Number of methods: %8d', [MethodeCount]));
-
+  form6.Finish;
+  fLines := Nil;
+  AddLine('Units', inttostr(FileCount), '');
+  AddLine('Classes and interfaces', inttostr(ClassCount), '');
+  AddLine('Methods', inttostr(MethodeCount), '');
+  AddLine('', '', '');
+  AddLine('Code lines', inttostr(NumberOfCodeLines), Percent(NumberOfCodeLines, TotalLines));
+  AddLine('Comment lines', inttostr(NumberofCommentLines), Percent(NumberofCommentLines, TotalLines));
+  AddLine('Empty lines', inttostr(EmptyLines), Percent(EmptyLines, TotalLines));
+  AddLine('Total lines', inttostr(TotalLines), 'code and comment can share a line');
   // CC Informationen
-  If minCC <> high(Integer) Then Begin
-    memo1.lines.add('');
-    memo1.lines.add(format('Average CC       : %10.1f', [CCSum / max(1, MethodeCount)]));
-    memo1.lines.add(format('Lowest CC        : %8d = %s (%s)', [minCC, minCCName, minCCFileName]));
-    memo1.lines.add(format('Highest CC       : %8d = %s (%s)', [maxCC, maxCCName, maxCCFileName]));
-  End
-  Else Begin
-    memo1.lines.add('');
-    memo1.lines.add('No methods found.');
+  If MethodeCount > 0 Then Begin
+    AddLine('', '', '');
+    AddLine('Average complexity (CC)', format('%0.1f', [CCSum / MethodeCount]), 'cyclomatic complexity by McCabe', CCToLevel(fColors, ceil(CCSum / MethodeCount)));
+    AddMethod('Highest complexity', maxCCName, maxCCFileName, maxCC, maxCCLine);
+    AddMethod('Lowest complexity', minCCName, minCCFileName, minCC, minCCLine);
+    AddLine('Sum of all complexities', inttostr(CCSum), '');
+    AddLine('', '', '');
+    For i := 0 To high(Levels) Do Begin
+      AddLine('Methods with CC ' + CCLevelToString(fColors, i), inttostr(Levels[i]), Percent(Levels[i], MethodeCount), i);
+    End;
   End;
-  memo1.lines.add('');
-  memo1.lines.add(format('Total files      : %8d', [FileCount]));
-  memo1.lines.add(format('Total CC         : %8d', [CCSum]));
+  StringGrid1.AutoSizeColumns;
+  StringGrid1.Row := 0;
   result := true;
 End;
 

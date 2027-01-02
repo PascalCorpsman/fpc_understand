@@ -20,7 +20,7 @@ Interface
 
 Uses
   Classes, SysUtils, Forms, Controls, Graphics, Dialogs, StdCtrls, Grids, Menus,
-  ufpcparser, ufpc_understand;
+  ExtCtrls, LCLType, ufpcparser, ufpc_understand;
 
 Type
 
@@ -30,28 +30,30 @@ Type
     Button1: TButton;
     MenuItem1: TMenuItem;
     MenuItem2: TMenuItem;
+    PaintBox1: TPaintBox;
+    Panel1: TPanel;
     PopupMenu1: TPopupMenu;
     SaveDialog1: TSaveDialog;
     StringGrid1: TStringGrid;
     Procedure Button1Click(Sender: TObject);
     Procedure FormCreate(Sender: TObject);
     Procedure MenuItem1Click(Sender: TObject);
+    Procedure PaintBox1Paint(Sender: TObject);
     Procedure StringGrid1CompareCells(Sender: TObject; ACol, ARow, BCol,
       BRow: Integer; Var Result: integer);
     Procedure StringGrid1DblClick(Sender: TObject);
-    Procedure StringGrid1HeaderClick(Sender: TObject; IsColumn: Boolean;
-      Index: Integer);
+    Procedure StringGrid1KeyDown(Sender: TObject; Var Key: Word;
+      Shift: TShiftState);
     Procedure StringGrid1PrepareCanvas(Sender: TObject; aCol, aRow: Integer;
       aState: TGridDrawState);
   private
-    fStringGridSortDirection: Boolean;
     fCCColors: TCCColors;
-  public
     fProject: TProject;
-    Procedure ClearGrid;
+  public
+    Procedure ClearGrid(Const Project: TProject);
     Procedure AddDataset(Filename: String; Const AData: TFileInfo;
       MethodCount: integer; AvgCC: Single; MaxCC: Integer);
-    Procedure SetColors(aColors: TCCColors);
+    Procedure Finish; // Muss nach dem letzten AddDataset aufgerufen werden
   End;
 
 Var
@@ -61,6 +63,8 @@ Implementation
 
 Uses math
   , Unit13 // Code Window
+  , ugraphview
+  , uformtools
   ;
 
 {$R *.lfm}
@@ -83,9 +87,7 @@ End;
 
 Procedure TForm6.FormCreate(Sender: TObject);
 Begin
-  caption := 'Statistik details';
-  button1.Align := alBottom;
-  StringGrid1.Align := alClient;
+  caption := 'Code statistics per unit';
 End;
 
 Procedure TForm6.MenuItem1Click(Sender: TObject);
@@ -96,6 +98,11 @@ Begin
   End;
 End;
 
+Procedure TForm6.PaintBox1Paint(Sender: TObject);
+Begin
+  PaintCCLegend(PaintBox1, fCCColors);
+End;
+
 Procedure TForm6.StringGrid1CompareCells(Sender: TObject; ACol, ARow, BCol,
   BRow: Integer; Var Result: integer);
 Begin
@@ -103,17 +110,17 @@ Begin
     Raise Exception.Create('TForm2.StringGrid1CompareCells, falsche Sortierung!');
   End;
   If acol = IndexFilename Then Begin
-    result := CompareStr(StringGrid1.Cells[ACol, ARow], StringGrid1.Cells[BCol, BRow]);
+    result := CompareText(StringGrid1.Cells[ACol, ARow], StringGrid1.Cells[BCol, BRow]);
   End
   Else Begin
     If acol = IndexAveraceCC Then Begin
-      result := trunc(StrToFloatDef(StringGrid1.Cells[ACol, ARow], 0) - StrToFloatDef(StringGrid1.Cells[BCol, BRow], 0));
+      result := CompareValue(StrToFloatDef(StringGrid1.Cells[ACol, ARow], 0), StrToFloatDef(StringGrid1.Cells[BCol, BRow], 0));
     End
     Else Begin
       result := strtointdef(StringGrid1.Cells[ACol, ARow], 0) - strtointdef(StringGrid1.Cells[BCol, BRow], 0);
     End;
   End;
-  If Not fStringGridSortDirection Then Begin
+  If StringGrid1.SortOrder = soDescending Then Begin
     result := -Result;
   End;
 End;
@@ -121,38 +128,19 @@ End;
 Procedure TForm6.StringGrid1DblClick(Sender: TObject);
 Begin
   // Open Code
-  If StringGrid1.Selection.Top <> -1 Then Begin
-    form13.OpenFile(fProject, StringGrid1.Cells[0, StringGrid1.Selection.Top]);
+  If (Sender = StringGrid1) And (Not MouseOverRow(StringGrid1)) Then exit; // Doppelklick auf die Überschrift
+  If StringGrid1.Row > 0 Then Begin
+    form13.OpenFile(fProject, StringGrid1.Cells[IndexFilename, StringGrid1.Row]);
   End;
 End;
 
-Procedure TForm6.StringGrid1HeaderClick(Sender: TObject; IsColumn: Boolean;
-  Index: Integer);
-Var
-  i: Integer;
+Procedure TForm6.StringGrid1KeyDown(Sender: TObject; Var Key: Word;
+  Shift: TShiftState);
 Begin
-  If pos('\/', StringGrid1.Columns[Index].Title.Caption) <> 0 Then Begin
-    // Die Sortierrichtung der Spalte Drehen
-    StringGrid1.Columns[Index].Title.Caption := copy(StringGrid1.Columns[Index].Title.Caption, 1, pos('\/', StringGrid1.Columns[Index].Title.Caption) - 1);
-    StringGrid1.Columns[Index].Title.Caption := StringGrid1.Columns[Index].Title.Caption + '/\';
-    fStringGridSortDirection := false;
-  End
-  Else Begin
-    // 1. Alle "Pfeile" entfernen
-    For i := 0 To StringGrid1.Columns.Count - 1 Do Begin
-      If pos('\/', StringGrid1.Columns[i].Title.Caption) <> 0 Then Begin
-        StringGrid1.Columns[i].Title.Caption := copy(StringGrid1.Columns[i].Title.Caption, 1, pos('\/', StringGrid1.Columns[i].Title.Caption) - 1);
-      End;
-      If pos('/\', StringGrid1.Columns[i].Title.Caption) <> 0 Then Begin
-        StringGrid1.Columns[i].Title.Caption := copy(StringGrid1.Columns[i].Title.Caption, 1, pos('/\', StringGrid1.Columns[i].Title.Caption) - 1);
-      End;
-    End;
-    // 2. Anzeigen des "Pfeils
-    StringGrid1.Columns[Index].Title.Caption := StringGrid1.Columns[Index].Title.Caption + '\/';
-    fStringGridSortDirection := true;
+  If Key = VK_RETURN Then Begin
+    StringGrid1DblClick(MenuItem2);
+    Key := 0;
   End;
-  StringGrid1.SortColRow(true, index);
-  StringGrid1.AutoSizeColumns;
 End;
 
 Procedure TForm6.StringGrid1PrepareCanvas(Sender: TObject; aCol, aRow: Integer;
@@ -160,44 +148,36 @@ Procedure TForm6.StringGrid1PrepareCanvas(Sender: TObject; aCol, aRow: Integer;
 Var
   val: integer;
 Begin
-  If gdSelected In aState Then exit;
-  If (acol In [IndexAveraceCC, IndexMaxCC]) And (aRow > 0) Then Begin
+  If (acol In [IndexAveraceCC, IndexMaxCC]) And (aRow > 0) And (StringGrid1.Cells[IndexMethodsCount, aRow] <> '0') Then Begin
     If acol In [IndexAveraceCC] Then Begin
       val := ceil(StrToFloatDef(StringGrid1.Cells[aCol, aRow], 0));
     End
     Else Begin
       val := StrToIntDef(StringGrid1.Cells[aCol, aRow], 0);
     End;
-    If val <= fCCColors.LevelGood Then Begin
-      StringGrid1.Canvas.Brush.Color := fCCColors.ColorGood;
-    End
-    Else Begin
-      If val <= fCCColors.LevelModerate Then Begin
-        StringGrid1.Canvas.Brush.Color := fCCColors.ColorModerate;
-      End
-      Else Begin
-        If val <= fCCColors.LevelComplex Then Begin
-          StringGrid1.Canvas.Brush.Color := fCCColors.ColorComplex;
-        End
-        Else Begin
-          StringGrid1.Canvas.Brush.Color := fCCColors.ColorUnstable;
-        End;
-      End;
-    End;
+    StringGrid1.Canvas.Brush.Color := CCToColor(fCCColors, val);
+    StringGrid1.Canvas.Font.Color := ReadableTextColor(StringGrid1.Canvas.Brush.Color);
   End;
 End;
 
-Procedure TForm6.ClearGrid;
+Procedure TForm6.ClearGrid(Const Project: TProject);
 Begin
+  fProject := Project;
+  fCCColors := Project.CCColors;
   StringGrid1.RowCount := 1;
-  fStringGridSortDirection := false;
-  StringGrid1.Columns[IndexFilename].Title.Caption := 'Filename';
-  StringGrid1.Columns[IndexCodeLines].Title.Caption := 'Code lines';
-  StringGrid1.Columns[IndesTotalLines].Title.Caption := 'Total lines';
-  StringGrid1.Columns[IndexClassesCount].Title.Caption := 'Classes count';
-  StringGrid1.Columns[IndexMethodsCount].Title.Caption := 'Method count';
-  StringGrid1.Columns[IndexAveraceCC].Title.Caption := 'Average CC';
-  StringGrid1.Columns[IndexMaxCC].Title.Caption := 'Max CC';
+End;
+
+Procedure TForm6.Finish;
+Begin
+  If StringGrid1.SortColumn = -1 Then Begin
+    SortGrid(StringGrid1, IndexFilename, soAscending);
+  End
+  Else Begin
+    SortGrid(StringGrid1, StringGrid1.SortColumn, StringGrid1.SortOrder);
+  End;
+  StringGrid1.AutoSizeColumns;
+  If StringGrid1.RowCount > 1 Then StringGrid1.Row := 1;
+  PaintBox1.Invalidate;
 End;
 
 Procedure TForm6.AddDataset(Filename: String; Const AData: TFileInfo;
@@ -214,11 +194,6 @@ Begin
   StringGrid1.Cells[IndexMethodsCount, i] := inttostr(MethodCount);
   StringGrid1.Cells[IndexAveraceCC, i] := format('%0.1f', [AvgCC]);
   StringGrid1.Cells[IndexMaxCC, i] := inttostr(MaxCC);
-End;
-
-Procedure TForm6.SetColors(aColors: TCCColors);
-Begin
-  fCCColors := aColors;
 End;
 
 End.

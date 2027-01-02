@@ -19,9 +19,10 @@ Unit ufpc_understand;
 Interface
 
 Uses
-  Classes, SysUtils, Graphics, uDOMXML, ufpcparser;
+  Classes, SysUtils, Graphics, IniFiles, uDOMXML, ufpcparser;
 
 Const
+  Default_ProjectName = 'New Project';
   Default_CCLevelGood = 10;
   Default_CCLevelGoodColor = clGreen;
   Default_CCLevelModerate = 20;
@@ -151,6 +152,7 @@ Type
     Function LoadFromFile(aFilename: String): boolean;
     Procedure SaveToFile(aFilename: String);
     Procedure Change(); // Setzen des Changed Flags
+    Procedure NotChanged(); // Löschen des Changed Flags
   End;
 
   (*
@@ -179,6 +181,11 @@ Function RelativeFileListToAbsoluteFileList(RootFolder: String; FileList: TFileL
 Function RelativePathListToAbsolutePathList(RootFolder: String; PathList: TPathList): TPathList;
 
 Function NameInList(Const List: TProjectFilesInfo; aName: String): integer; // Wenn nicht enthalten = -1, sonst der Index ni List
+
+Function CCToLevel(Const Colors: TCCColors; CC: Integer): Integer; // Die Stufe in die CC fällt, 0 = gut .. 3 = sehr schlecht
+Function CCToColor(Const Colors: TCCColors; CC: Integer): TColor; // Die Farbe der Stufe in die CC fällt
+Function CCLevelToColor(Const Colors: TCCColors; Level: Integer): TColor;
+Function CCLevelToString(Const Colors: TCCColors; Level: Integer): String; // z.B. "11 - 20 moderate risk"
 
 Procedure Nop();
 
@@ -220,15 +227,127 @@ Function RemoveFileFromLPIFile(Const LPIRoot: String; Const LPIFile: TDOMXML; Fi
  *)
 Function GetPathDelimFromLPIFile(Const LPIFile: TDOMXML): String;
 
+(*
+ * Lesen / Schreiben von "IsPartOfProject" passend zur Version der .lpi Datei
+ *)
+Function GetIsPartOfProject(Const LPIFile: TDOMXML; Const UnitFile: TDomNode): Boolean;
+Procedure SetIsPartOfProject(Const LPIFile: TDOMXML; Const UnitFile: TDomNode; Value: Boolean);
+
 Function ExportCommentsAsCSV(Comments: TLineComments; Filename: String): Boolean;
+
+// ----- Routinen zum Speichern ------------------------------------------------
+
+(*
+ * Schlägt das Speichern fehl (z.B. volle Platte) wird der alte Inhalt der Datei wieder hergestellt und die Exception weiter gereicht
+ *)
+Procedure SaveStreamToFile(Const Stream: TMemoryStream; Const Filename: String);
+Procedure SaveLPIFile(Const LPIFile: TDOMXML; Const Filename: String);
+Procedure SaveIniFile(ini: TIniFile); // ini wird dabei auf jeden Fall freigegeben
 
 Implementation
 
-Uses IniFiles, Dialogs, LazFileUtils, LCLType, forms, Math;
+Uses Dialogs, LazFileUtils, LCLType, forms;
 
 Procedure Nop;
 Begin
 
+End;
+
+Function CCToLevel(Const Colors: TCCColors; CC: Integer): Integer;
+Begin
+  If CC <= Colors.LevelGood Then exit(0);
+  If CC <= Colors.LevelModerate Then exit(1);
+  If CC <= Colors.LevelComplex Then exit(2);
+  result := 3;
+End;
+
+Function CCToColor(Const Colors: TCCColors; CC: Integer): TColor;
+Begin
+  result := CCLevelToColor(Colors, CCToLevel(Colors, CC));
+End;
+
+Function CCLevelToColor(Const Colors: TCCColors; Level: Integer): TColor;
+Begin
+  Case Level Of
+    0: result := Colors.ColorGood;
+    1: result := Colors.ColorModerate;
+    2: result := Colors.ColorComplex;
+  Else Begin
+      result := Colors.ColorUnstable;
+    End;
+  End;
+End;
+
+Function CCLevelToString(Const Colors: TCCColors; Level: Integer): String;
+Begin
+  Case Level Of
+    0: result := format('1 - %d little risk', [Colors.LevelGood]);
+    1: result := format('%d - %d moderate risk', [Colors.LevelGood + 1, Colors.LevelModerate]);
+    2: result := format('%d - %d high risk', [Colors.LevelModerate + 1, Colors.LevelComplex]);
+  Else Begin
+      result := format('> %d very high risk', [Colors.LevelComplex]);
+    End;
+  End;
+End;
+
+Function LoadOldContent(Const Filename: String): TMemoryStream;
+Begin
+  result := TMemoryStream.Create;
+  If FileExists(Filename) Then result.LoadFromFile(Filename);
+End;
+
+Procedure SaveStreamToFile(Const Stream: TMemoryStream; Const Filename: String);
+Var
+  Old: TMemoryStream;
+Begin
+  Old := LoadOldContent(Filename);
+  Try
+    Try
+      Stream.SaveToFile(Filename);
+    Except
+      If Old.Size > 0 Then Old.SaveToFile(Filename);
+      Raise;
+    End;
+  Finally
+    Old.Free;
+  End;
+End;
+
+Procedure SaveLPIFile(Const LPIFile: TDOMXML; Const Filename: String);
+Var
+  m: TMemoryStream;
+Begin
+  m := TMemoryStream.Create;
+  Try
+    LPIFile.Indent := '  ';
+    LPIFile.SaveToStream(m);
+    SaveStreamToFile(m, Filename);
+  Finally
+    m.Free;
+  End;
+End;
+
+Procedure SaveIniFile(ini: TIniFile);
+Var
+  Old: TMemoryStream;
+  fn: String;
+Begin
+  fn := ini.FileName;
+  Old := LoadOldContent(fn);
+  Try
+    Try
+      Try
+        ini.UpdateFile;
+      Finally
+        ini.Free; // Versucht nach einem Fehler noch mal zu speichern -> der alte Inhalt darf erst danach zurück
+      End;
+    Except
+      If Old.Size > 0 Then Old.SaveToFile(fn);
+      Raise;
+    End;
+  Finally
+    Old.Free;
+  End;
 End;
 
 Function DeSerialize(Value: String): String;
@@ -429,6 +548,48 @@ Begin
   End;
 End;
 
+(*
+ * Ab Version 13 gillt eine Datei ohne "IsPartOfProject" als Teil des Projektes, davor nicht.
+ *)
+
+Function LPIDefaultIsPartOfProject(Const LPIFile: TDOMXML): Boolean;
+Var
+  VersionNode: TDomNode;
+Begin
+  result := false;
+  VersionNode := lpiFile.DocumentElement.FindPath('CONFIG.ProjectOptions.Version');
+  If assigned(VersionNode) Then Begin
+    result := strtointdef(VersionNode.AttributeValue['Value'], -1) >= 13;
+  End;
+End;
+
+Function GetIsPartOfProject(Const LPIFile: TDOMXML; Const UnitFile: TDomNode): Boolean;
+Var
+  ip: TDomNode;
+Begin
+  ip := UnitFile.FindNode('IsPartOfProject');
+  If assigned(ip) Then Begin
+    result := lowercase(ip.AttributeValue['Value']) = 'true';
+  End
+  Else Begin
+    result := LPIDefaultIsPartOfProject(LPIFile);
+  End;
+End;
+
+Procedure SetIsPartOfProject(Const LPIFile: TDOMXML; Const UnitFile: TDomNode; Value: Boolean);
+Var
+  ip: TDomNode;
+Begin
+  ip := UnitFile.FindNode('IsPartOfProject');
+  If (Not Value) And (Not LPIDefaultIsPartOfProject(LPIFile)) Then Begin
+    ip.free; // So macht das Lazarus bis Version 12 auch
+  End
+  Else Begin
+    If Not assigned(ip) Then ip := UnitFile.AddChild('IsPartOfProject', '');
+    ip.AttributeValue['Value'] := BoolToStr(Value, 'True', 'False');
+  End;
+End;
+
 Procedure FixLPIUnitCounts(Const LPIFile: TDOMXML);
 Var
   index: Integer;
@@ -451,7 +612,7 @@ Function AddFileToLPIFile(Const LPIRoot: String; Const LPIFile: TDOMXML;
   Filename: String): integer;
 Var
   PDelim, FilePath, Value: String;
-  units, unitfile, IsPartOf, FilenameNode, CompilerOptions, Config,
+  units, unitfile, FilenameNode, CompilerOptions, Config,
     SearchPaths, OtherUnitFiles: TDomNode;
   spa: TStringArray;
   found: Boolean;
@@ -476,8 +637,7 @@ Begin
   result := 0;
   While assigned(unitfile) Do Begin
     If unitfile.FindNode('Filename').AttributeValue['Value'] = Filename Then Begin
-      IsPartOf := unitfile.AddChild('IsPartOfProject', '');
-      IsPartOf.AddAttribute('Value', 'True');
+      SetIsPartOfProject(LPIFile, unitfile, true);
       exit;
     End;
     unitfile := units.NextSibling;
@@ -487,8 +647,7 @@ Begin
   unitfile := units.AddChild('Unit', '');
   FilenameNode := unitfile.AddChild('Filename', '');
   FilenameNode.AddAttribute('Value', Filename);
-  IsPartOf := unitfile.AddChild('IsPartOfProject', '');
-  IsPartOf.AddAttribute('Value', 'True');
+  SetIsPartOfProject(LPIFile, unitfile, true);
   FixLPIUnitCounts(LPIFile);
   // 2. ggf. in die Suchpfade aufnehmen.
   FilePath := ExcludeTrailingPathDelimiter(ExtractFilePath(Filename));
@@ -533,7 +692,7 @@ End;
 Function RemoveFileFromLPIFile(Const LPIRoot: String; Const LPIFile: TDOMXML;
   Filename: String): TRemoveResult;
 Var
-  units, unitfile, fn, OtherUnitFiles, IsPartOfProject: TDomNode;
+  units, unitfile, fn, OtherUnitFiles: TDomNode;
   PDelim, FilePath, fp, s: String;
   Found: Boolean;
   spa: TStringArray;
@@ -555,9 +714,8 @@ Begin
   unitfile := units.FirstChild;
   While assigned(unitfile) Do Begin
     If unitfile.FindNode('Filename').AttributeValue['Value'] = Filename Then Begin
-      IsPartOfProject := unitfile.FindNode('IsPartOfProject');
-      If assigned(IsPartOfProject) Then Begin
-        IsPartOfProject.free; // Wir löschen nur den "isPartOfPart" -> Es bleibt drin, wird aber deaktiviert
+      If GetIsPartOfProject(LPIFile, unitfile) Then Begin
+        SetIsPartOfProject(LPIFile, unitfile, false); // Es bleibt drin, wird aber deaktiviert
         result := rrdeactivated;
       End
       Else Begin
@@ -602,7 +760,7 @@ Begin
         ExtractFileNameOnly(FileName) +
         '" not used anymore, remove it?'), 'Question', MB_ICONQUESTION Or MB_YESNO)) Then Begin
         s := '';
-        For i := 0 To high(spa) - 1 Do Begin
+        For i := 0 To high(spa) Do Begin
           If i <> index Then Begin
             If s <> '' Then s := s + ';';
             s := s + spa[i];
@@ -712,16 +870,13 @@ Begin
   // 1. Sortieren nach Dateinamen
   QuickFilename(0, high(Comments));
   startindex := 0;
-  Endindex := 1;
-  While Endindex <= high(Comments) Do Begin
+  For Endindex := 1 To high(Comments) Do Begin
     If Comments[startindex].Filename <> Comments[Endindex].Filename Then Begin
-      Export(startindex, Endindex);
-      startindex := Endindex + 1;
+      Export(startindex, Endindex - 1);
+      startindex := Endindex;
     End;
-    Endindex := Endindex + 1;
   End;
-  Endindex := min(Endindex, high(Comments));
-  Export(startindex, Endindex);
+  Export(startindex, high(Comments));
   // 2. Exportieren Nach Dateinamen
   sl.SaveToFile(Filename);
   sl.free;
@@ -787,6 +942,10 @@ Begin
    * RelativeName = ..\..\temp
    * Erg: d:\Temp
    *)
+  If FilenameIsAbsolute(RelativeName) Then Begin
+    result := RelativeName; // z.B. unter Windows eine Datei auf einem anderen Laufwerk
+    exit;
+  End;
   result := IncludeTrailingPathDelimiter(BaseName) + RelativeName;
   i := pos('..', result);
   (*
@@ -872,7 +1031,7 @@ Var
   lpiVersion, i, j: Integer;
   lpi: TDOMXML;
   uf, lpiRootFolder, f, nf: String;
-  ip, fn, units, unitfile, VersionNode: TDomNode;
+  fn, units, unitfile, VersionNode: TDomNode;
 Begin
   result := Nil;
   // 1. Alle Dateien die nicht aus dem LPIFile kommen direkt übernehmen
@@ -909,23 +1068,23 @@ Begin
       fn := unitfile.FindNode('Filename');
       f := '';
       If assigned(fn) Then f := fn.AttributeValue['Value'];
-      ip := unitfile.FindNode('IsPartOfProject');
-      If assigned(ip) Then Begin // Wenn die Datei nicht Teil des Projektes ist, Platt machen.
-        If lowercase(ip.AttributeValue['Value']) <> 'true' Then f := '';
-      End
-      Else Begin
-        // Ab lpiVersion 13 ist ein Nicht vorhanden sein = true
-        If lpiVersion < 13 Then f := '';
-      End;
+      // Wenn die Datei nicht Teil des Projektes ist, Platt machen.
+      If Not GetIsPartOfProject(lpi, unitfile) Then f := '';
       (*
        * Nur offensichtliche Code Files zu lassen
        *)
       If Not FilenameIsPascalUnit(f) Then f := '';
       If f <> '' Then Begin
-        uf := ConcatRelativePath(lpiRootFolder, f);
+        uf := FixPathDelims(ConcatRelativePath(lpiRootFolder, f));
+        // Eine Datei die zusätzlich von Hand hinzugefügt wurde darf nicht doppelt ausgewertet werden
+        For i := 0 To high(Result) Do Begin
+          If CompareFilenames(Result[i].FileName, uf) = 0 Then f := '';
+        End;
+      End;
+      If f <> '' Then Begin
         setlength(result, high(Result) + 2);
         result[high(Result)].FromLPI := true;
-        result[high(Result)].FileName := FixPathDelims(uf);
+        result[high(Result)].FileName := uf;
         result[high(Result)].Enabled := FileExists(result[high(Result)].FileName);
       End;
       unitfile := units.NextSibling;
@@ -963,7 +1122,7 @@ Begin
       result[high(result)].Path := PathList[i].Path;
     End;
   End;
-  // 2. die aus dem Projekt übernehmen
+  // 2. die aus dem Projekt übernehmen, diese sind relativ zum .lpi File, nicht zum RootFolder
   nf := ConcatRelativePath(RootFolder, LPIFile);
   If Not FileExists(nf) Then exit;
   sa := GetSearchPathsFromLPIFile(nf);
@@ -971,7 +1130,7 @@ Begin
   setlength(result, cnt + length(sa));
   For i := 0 To high(sa) Do Begin
     result[cnt + i].FromLPI := true;
-    result[cnt + i].Path := ConcatRelativePath(RootFolder, IncludeTrailingPathDelimiter(sa[i]));
+    result[cnt + i].Path := ConcatRelativePath(ExtractFilePath(nf), IncludeTrailingPathDelimiter(sa[i]));
   End;
 End;
 
@@ -994,7 +1153,7 @@ Begin
   fFilename := '';
   fChanged := false;
   // General
-  fGeneral.ProjectName := 'New Project';
+  fGeneral.ProjectName := Default_ProjectName;
   // FFIles
   fFiles.LPISource := '';
   fFiles.RootFolder := '';
@@ -1032,7 +1191,12 @@ End;
 
 Procedure TProject.SetLineComment(aFilename: String; line: Integer;
   Comment: String);
+Var
+  i: Integer;
 Begin
+  For i := 0 To high(fLineComments) Do Begin
+    If (fLineComments[i].Line = line) And (fLineComments[i].Filename = aFilename) And (fLineComments[i].Comment = Comment) Then exit; // Keine Änderung
+  End;
   RemoveLineComment(aFilename, line);
   setlength(fLineComments, high(fLineComments) + 2);
   fLineComments[high(fLineComments)].Line := line;
@@ -1142,6 +1306,7 @@ Begin
   Clear;
   If Not FileExists(aFilename) Then Begin
     showmessage('Error, could not find: ' + aFilename);
+    exit;
   End;
   ini := TIniFile.Create(aFilename);
   // General
@@ -1169,7 +1334,7 @@ Begin
   If fFiles.RootFolder <> '' Then Begin
     fFiles.RootFolder := IncludeTrailingPathDelimiter(fFiles.RootFolder);
   End;
-  fFiles.LPISource := ini.ReadString('Files', 'LPISource', '');
+  fFiles.LPISource := FixPathDelims(ini.ReadString('Files', 'LPISource', ''));
   cnt := ini.readInteger('Files', 'Count', 0);
 
   (*
@@ -1206,7 +1371,7 @@ Begin
   setlength(fLineComments, cnt);
   For i := 0 To high(fLineComments) Do Begin
     fLineComments[i].Line := ini.ReadInteger('LineComments', 'Comment' + inttostr(i) + 'Line', -1);
-    fLineComments[i].Filename := ini.ReadString('LineComments', 'Comment' + inttostr(i) + 'File', '');
+    fLineComments[i].Filename := FixPathDelims(ini.ReadString('LineComments', 'Comment' + inttostr(i) + 'File', ''));
     fLineComments[i].Comment := DeSerialize(ini.ReadString('LineComments', 'Comment' + inttostr(i) + 'Comment', ''));
   End;
 
@@ -1226,7 +1391,6 @@ Var
 Begin
   ini := TIniFile.Create(aFilename);
   ini.CacheUpdates := true;
-  fFilename := aFilename;
   // General
   ini.WriteString('General', 'Name', fGeneral.ProjectName);
   ini.WriteInteger('General', 'CCLevelGood', fCCColors.LevelGood);
@@ -1282,14 +1446,19 @@ Begin
 
   // weiter
 
-  ini.UpdateFile;
-  ini.Free;
+  SaveIniFile(ini);
+  fFilename := aFilename;
   fChanged := false;
 End;
 
 Procedure TProject.Change;
 Begin
   fChanged := true;
+End;
+
+Procedure TProject.NotChanged;
+Begin
+  fChanged := false;
 End;
 
 End.

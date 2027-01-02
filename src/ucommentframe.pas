@@ -19,7 +19,7 @@ Unit uCommentFrame;
 Interface
 
 Uses
-  Classes, SysUtils, Forms, Controls, StdCtrls;
+  Classes, SysUtils, Forms, Controls, StdCtrls, SynEditMarks;
 
 Type
 
@@ -31,9 +31,11 @@ Type
   private
 
   public
-    Line: integer;
+    Line: integer; // Die Zeile in der gespeicherten Datei
+    Mark: TSynEditMark; // Die Markierung im Editor, wandert beim Editieren mit
     Order: integer; // Die Sortierte Reihenfolge
     Constructor Create(TheOwner: TComponent); override;
+    Procedure UpdateCaption;
   End;
 
 Implementation
@@ -46,6 +48,11 @@ Constructor TCommentFrame.Create(TheOwner: TComponent);
 Begin
   Inherited Create(TheOwner);
   memo1.clear;
+End;
+
+Procedure TCommentFrame.UpdateCaption;
+Begin
+  Button1.Caption := format('Remove (line %d)', [Line]);
 End;
 
 End.

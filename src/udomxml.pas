@@ -1,7 +1,7 @@
 (******************************************************************************)
 (* uDomXML                                                         07.10.2016 *)
 (*                                                                            *)
-(* Version     : 0.10                                                         *)
+(* Version     : 0.11                                                         *)
 (*                                                                            *)
 (* Author      : Uwe Schächterle (Corpsman)                                   *)
 (*                                                                            *)
@@ -33,6 +33,8 @@
 (*               0.08 - Erste implementierung zu "escaping"                   *)
 (*               0.09 - generisches AddChild für TDomnode                     *)
 (*               0.10 - FIX scan for invalid characters in Attributes         *)
+(*               0.11 - FIX > ' tab and linebreaks in Attributes have been    *)
+(*                          destroyed by loading and saving                   *)
 (*                                                                            *)
 (* Known Bugs  : -Unsinnige Fehlermeldung wenn gar keine gültige xml Datei    *)
 (*                geparst werden soll.                                        *)
@@ -182,7 +184,11 @@ Begin
   result := value;
   result := StringReplace(result, '&', '&amp;', [rfReplaceAll]);
   result := StringReplace(result, '<', '&lt;', [rfReplaceAll]);
+  result := StringReplace(result, '>', '&gt;', [rfReplaceAll]);
   result := StringReplace(result, '"', '&quot;', [rfReplaceAll]);
+  result := StringReplace(result, #9, '&#x9;', [rfReplaceAll]);
+  result := StringReplace(result, #10, '&#xA;', [rfReplaceAll]);
+  result := StringReplace(result, #13, '&#xD;', [rfReplaceAll]);
 End;
 
 (*
@@ -194,6 +200,14 @@ Begin
   result := value;
   result := StringReplace(result, '&quot;', '"', [rfReplaceAll, rfIgnoreCase]);
   result := StringReplace(result, '&lt;', '<', [rfReplaceAll, rfIgnoreCase]);
+  result := StringReplace(result, '&gt;', '>', [rfReplaceAll, rfIgnoreCase]);
+  result := StringReplace(result, '&apos;', '''', [rfReplaceAll, rfIgnoreCase]);
+  result := StringReplace(result, '&#x9;', #9, [rfReplaceAll, rfIgnoreCase]);
+  result := StringReplace(result, '&#xA;', #10, [rfReplaceAll, rfIgnoreCase]);
+  result := StringReplace(result, '&#xD;', #13, [rfReplaceAll, rfIgnoreCase]);
+  result := StringReplace(result, '&#9;', #9, [rfReplaceAll]);
+  result := StringReplace(result, '&#10;', #10, [rfReplaceAll]);
+  result := StringReplace(result, '&#13;', #13, [rfReplaceAll]);
   result := StringReplace(result, '&amp;', '&', [rfReplaceAll, rfIgnoreCase]);
 End;
 

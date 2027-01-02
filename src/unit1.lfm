@@ -1,73 +1,438 @@
 object Form1: TForm1
   Left = 324
-  Height = 497
+  Height = 660
   Top = 107
-  Width = 760
+  Width = 1060
   AllowDropFiles = True
   Caption = 'Form1'
-  ClientHeight = 497
-  ClientWidth = 760
+  ClientHeight = 660
+  ClientWidth = 1060
+  Constraints.MinHeight = 400
+  Constraints.MinWidth = 640
+  KeyPreview = True
   Menu = MainMenu1
   Position = poScreenCenter
+  ShowHint = True
   LCLVersion = '4.99.0.0'
   OnCloseQuery = FormCloseQuery
   OnCreate = FormCreate
+  OnDestroy = FormDestroy
   OnDropFiles = FormDropFiles
+  OnKeyDown = FormKeyDown
   OnMouseWheelDown = FormMouseWheelDown
   OnMouseWheelUp = FormMouseWheelUp
-  OnResize = FormResize
-  object ScrollBar1: TScrollBar
-    Left = 8
-    Height = 14
-    Top = 480
-    Width = 728
-    Anchors = [akLeft, akRight, akBottom]
-    PageSize = 0
+  OnShow = FormShow
+  object ToolBar1: TToolBar
+    Left = 0
+    Height = 34
+    Top = 0
+    Width = 1060
+    AutoSize = True
+    ButtonHeight = 28
+    ButtonWidth = 24
+    EdgeBorders = [ebBottom]
+    EdgeInner = esNone
+    ShowCaptions = True
     TabOrder = 0
-    OnChange = ScrollBar1Change
+    object ToolButton1: TToolButton
+      Left = 1
+      Hint = 'Open a project (*.fpu) or a Lazarus project (*.lpi), Ctrl+O'
+      Top = 0
+      Caption = 'Open'
+      OnClick = MenuItem3Click
+    end
+    object ToolButton2: TToolButton
+      Left = 71
+      Hint = 'Save the project, Ctrl+S'
+      Top = 0
+      Caption = 'Save'
+      OnClick = MenuItem4Click
+    end
+    object ToolButton3: TToolButton
+      Left = 141
+      Hint = 'Read all source files again, F5'
+      Top = 0
+      Caption = 'Reload'
+      OnClick = MenuItem16Click
+    end
+    object ToolButton4: TToolButton
+      Left = 211
+      Height = 28
+      Top = 0
+      Caption = 'ToolButton4'
+      Style = tbsSeparator
+    end
+    object ToolButton5: TToolButton
+      Left = 219
+      Hint = 'Lines, classes and methods of the selected (or all) units, Ctrl+1'
+      Top = 0
+      Caption = 'Statistics'
+      OnClick = MenuItem13Click
+    end
+    object ToolButton6: TToolButton
+      Left = 289
+      Hint = 'Class hierarchy of the selected (or all) units, Ctrl+2'
+      Top = 0
+      Caption = 'Classes'
+      OnClick = MenuItem14Click
+    end
+    object ToolButton7: TToolButton
+      Left = 359
+      Hint = 'Cyclomatic complexity of all methods of the selected (or all) units, Ctrl+3'
+      Top = 0
+      Caption = 'Complexity'
+      OnClick = MenuItem25Click
+    end
+    object ToolButton8: TToolButton
+      Left = 429
+      Hint = 'Who calls whom in the selected (or all) units, Ctrl+4'
+      Top = 0
+      Caption = 'Callgraph'
+      OnClick = MenuItem44Click
+    end
+    object ToolButton9: TToolButton
+      Left = 499
+      Hint = 'Charts of the selected (or all) units, Ctrl+5'
+      Top = 0
+      Caption = 'Charts'
+      OnClick = MenuItem46Click
+    end
+    object ToolButton10: TToolButton
+      Left = 569
+      Height = 28
+      Top = 0
+      Caption = 'ToolButton10'
+      Style = tbsSeparator
+    end
+    object ToolButton11: TToolButton
+      Left = 577
+      Hint = 'Arrange all visible units by their dependencies'
+      Top = 0
+      Caption = 'Arrange'
+      OnClick = MenuItem48Click
+    end
+    object ToolButton12: TToolButton
+      Left = 647
+      Hint = 'Show the whole graph, F8'
+      Top = 0
+      Caption = 'Fit'
+      OnClick = MenuItem61Click
+    end
+    object ToolButton13: TToolButton
+      Left = 717
+      Hint = 'Zoom in, Ctrl + mouse wheel'
+      Top = 0
+      Caption = '+'
+      OnClick = MenuItem58Click
+    end
+    object ToolButton14: TToolButton
+      Left = 787
+      Hint = 'Zoom out, Ctrl + mouse wheel'
+      Top = 0
+      Caption = '-'
+      OnClick = MenuItem59Click
+    end
+    object ToolButton15: TToolButton
+      Left = 857
+      Height = 28
+      Top = 0
+      Caption = 'ToolButton15'
+      Style = tbsSeparator
+    end
+    object ToolButton16: TToolButton
+      Left = 865
+      Hint = 'Show also the units that are not part of the project (LCL, FCL, ...)'
+      Top = 0
+      Caption = 'Externals'
+      OnClick = ToolButton16Click
+      Style = tbsCheck
+    end
+    object ToolButton17: TToolButton
+      Left = 935
+      Hint = 'Hide dependencies that also exist indirectly:'#10'if a uses b and b uses c, then a uses c is not shown'
+      Top = 0
+      Caption = 'Simplify'
+      OnClick = ToolButton17Click
+      Style = tbsCheck
+    end
   end
-  object ScrollBar2: TScrollBar
-    Left = 744
-    Height = 464
-    Top = 8
-    Width = 14
-    Anchors = [akTop, akRight, akBottom]
-    Kind = sbVertical
-    PageSize = 0
+  object StatusBar1: TStatusBar
+    Left = 0
+    Height = 23
+    Top = 612
+    Width = 1060
+    Panels = <    
+      item
+        Width = 500
+      end    
+      item
+        Width = 330
+      end    
+      item
+        Width = 100
+      end>
+    SimplePanel = False
+  end
+  object Panel2: TPanel
+    Left = 0
+    Height = 578
+    Top = 34
+    Width = 300
+    Align = alLeft
+    BevelOuter = bvNone
+    ClientHeight = 578
+    ClientWidth = 300
     TabOrder = 1
-    OnChange = ScrollBar2Change
+    object Edit1: TEdit
+      Left = 4
+      Height = 27
+      Hint = 'Type a part of the name, Enter selects the first unit of the list (Ctrl+F)'
+      Top = 4
+      Width = 292
+      Align = alTop
+      BorderSpacing.Around = 4
+      OnChange = Edit1Change
+      OnKeyDown = Edit1KeyDown
+      TabOrder = 0
+      TextHint = 'Search unit'
+    end
+    object ListView1: TListView
+      Left = 4
+      Height = 311
+      Top = 35
+      Width = 292
+      Align = alClient
+      BorderSpacing.Left = 4
+      BorderSpacing.Right = 4
+      Columns = <      
+        item
+          Caption = 'Unit'
+          Width = 130
+        end      
+        item
+          Alignment = taRightJustify
+          Caption = 'Lines'
+          Width = 60
+        end      
+        item
+          Alignment = taRightJustify
+          Caption = 'Max CC'
+          Width = 70
+        end>
+      HideSelection = False
+      Hint = 'Max CC = cyclomatic complexity of the most complex method of the unit'#10'Double click a unit to open the code'
+      MultiSelect = True
+      ReadOnly = True
+      RowSelect = True
+      TabOrder = 1
+      ViewStyle = vsReport
+      OnColumnClick = ListView1ColumnClick
+      OnDblClick = ListView1DblClick
+      OnSelectItem = ListView1SelectItem
+    end
+    object Splitter2: TSplitter
+      Cursor = crVSplit
+      Left = 0
+      Height = 5
+      Top = 346
+      Width = 300
+      Align = alBottom
+      ResizeAnchor = akBottom
+    end
+    object Panel5: TPanel
+      Left = 0
+      Height = 227
+      Top = 351
+      Width = 300
+      Align = alBottom
+      BevelOuter = bvNone
+      ClientHeight = 227
+      ClientWidth = 300
+      TabOrder = 3
+      object Label6: TLabel
+        Left = 6
+        Height = 15
+        Top = 4
+        Width = 288
+        Align = alTop
+        BorderSpacing.Left = 6
+        BorderSpacing.Top = 4
+        BorderSpacing.Right = 6
+        BorderSpacing.Bottom = 4
+        Caption = 'Label6'
+        WordWrap = True
+      end
+      object TreeView1: TTreeView
+        Left = 4
+        Height = 200
+        Hint = 'Double click a unit to select it'
+        Top = 23
+        Width = 292
+        Align = alClient
+        BorderSpacing.Left = 4
+        BorderSpacing.Right = 4
+        BorderSpacing.Bottom = 4
+        ReadOnly = True
+        ScrollBars = ssAutoBoth
+        ShowRoot = False
+        TabOrder = 0
+        OnDblClick = TreeView1DblClick
+        OnKeyDown = TreeView1KeyDown
+        Options = [tvoAutoItemHeight, tvoHideSelection, tvoKeepCollapsedNodes, tvoReadOnly, tvoShowButtons, tvoShowLines, tvoToolTips, tvoThemedDraw]
+      end
+    end
   end
-  object Label1: TLabel
-    Left = 304
-    Height = 16
-    Top = 160
-    Width = 138
-    Caption = 'Nothing loaded, please'
+  object Splitter1: TSplitter
+    Left = 300
+    Height = 578
+    Top = 34
+    Width = 5
   end
-  object Button1: TButton
-    Left = 312
-    Height = 25
-    Top = 224
-    Width = 137
-    Caption = 'click to import *.lpi'
-    TabOrder = 2
-    OnClick = Button1Click
-  end
-  object Button2: TButton
-    Left = 312
-    Height = 25
-    Top = 184
-    Width = 137
-    Caption = 'load a FPU project'
+  object Panel1: TPanel
+    Left = 285
+    Height = 578
+    Top = 34
+    Width = 775
+    Align = alClient
+    BevelOuter = bvNone
+    ClientHeight = 578
+    ClientWidth = 775
     TabOrder = 3
-    OnClick = Button2Click
+    object ScrollBar1: TScrollBar
+      Left = 0
+      Height = 15
+      Top = 563
+      Width = 775
+      Align = alBottom
+      PageSize = 0
+      TabOrder = 0
+      TabStop = False
+    end
+    object ScrollBar2: TScrollBar
+      Left = 760
+      Height = 563
+      Top = 0
+      Width = 15
+      Align = alRight
+      Kind = sbVertical
+      PageSize = 0
+      TabOrder = 1
+      TabStop = False
+    end
   end
-  object Label2: TLabel
-    Left = 368
-    Height = 16
-    Top = 208
-    Width = 13
-    Caption = 'or'
+  object Panel3: TPanel
+    Left = 285
+    Height = 578
+    Top = 34
+    Width = 775
+    Align = alClient
+    BevelOuter = bvNone
+    ClientHeight = 578
+    ClientWidth = 775
+    Color = clWindow
+    ParentColor = False
+    TabOrder = 4
+    object Panel4: TPanel
+      AnchorSideLeft.Control = Panel3
+      AnchorSideLeft.Side = asrCenter
+      AnchorSideTop.Control = Panel3
+      AnchorSideTop.Side = asrCenter
+      Left = 107
+      Height = 530
+      Top = 24
+      Width = 580
+      BevelOuter = bvNone
+      ClientHeight = 530
+      ClientWidth = 580
+      ParentColor = True
+      TabOrder = 0
+      object Label3: TLabel
+        Left = 0
+        Height = 37
+        Top = 0
+        Width = 230
+        Caption = 'FPC Understand'
+        Font.Height = -28
+        Font.Style = [fsBold]
+        ParentFont = False
+      end
+      object Label4: TLabel
+        Left = 0
+        Height = 34
+        Top = 46
+        Width = 580
+        Anchors = [akTop, akLeft, akRight]
+        AutoSize = False
+        Caption = 'See how a Free Pascal project is built: which unit uses which, which classes exist, how large and how complex the code is.'
+        WordWrap = True
+      end
+      object Button1: TButton
+        Left = 0
+        Height = 40
+        Top = 92
+        Width = 282
+        Caption = 'Import a Lazarus project (*.lpi)'
+        OnClick = Button1Click
+        TabOrder = 0
+      end
+      object Button2: TButton
+        Left = 298
+        Height = 40
+        Top = 92
+        Width = 282
+        Caption = 'Open a saved project (*.fpu)'
+        OnClick = Button2Click
+        TabOrder = 1
+      end
+      object Label2: TLabel
+        Left = 0
+        Height = 15
+        Top = 140
+        Width = 260
+        Caption = 'You can also drop a *.lpi or *.fpu file onto this window.'
+        Font.Color = clGray
+        ParentFont = False
+      end
+      object Label1: TLabel
+        Left = 0
+        Height = 15
+        Top = 174
+        Width = 100
+        Caption = 'Recent projects'
+        Font.Style = [fsBold]
+        ParentFont = False
+      end
+      object ListBox1: TListBox
+        Cursor = crHandPoint
+        Left = 0
+        Height = 150
+        Top = 196
+        Width = 580
+        ItemHeight = 0
+        OnKeyDown = ListBox1KeyDown
+        OnMouseUp = ListBox1MouseUp
+        TabOrder = 2
+      end
+      object Label5: TLabel
+        Left = 0
+        Height = 15
+        Top = 360
+        Width = 100
+        Caption = 'First steps'
+        Font.Style = [fsBold]
+        ParentFont = False
+      end
+      object Label7: TLabel
+        Left = 0
+        Height = 150
+        Top = 382
+        Width = 580
+        Anchors = [akTop, akLeft, akRight]
+        AutoSize = False
+        Caption = '1. Import a *.lpi file. All units are read and arranged by their dependencies.'#10'2. Click a unit to see its connections, double click it for code and analyses.'#10'3. The buttons at the top analyze the selected units, or all if nothing is selected.'#10'4. Save the project to keep the arrangement and your review comments.'#10' '#10'No *.lpi file? Choose folder and files in "Project" -> "Project settings".'
+        WordWrap = True
+      end
+    end
   end
   object MainMenu1: TMainMenu
     Left = 40
@@ -76,27 +441,44 @@ object Form1: TForm1
       Caption = 'File'
       object MenuItem2: TMenuItem
         Caption = 'New project'
+        ShortCut = 16462
         OnClick = MenuItem2Click
       end
       object MenuItem51: TMenuItem
-        Caption = 'New project with .lpi file'
+        Caption = 'New project with .lpi file ...'
+        ShortCut = 24654
         OnClick = MenuItem51Click
       end
       object MenuItem3: TMenuItem
-        Caption = 'Load project'
+        Caption = 'Load project ...'
+        ShortCut = 16463
         OnClick = MenuItem3Click
       end
+      object MenuItem56: TMenuItem
+        Caption = 'Recent projects'
+      end
+      object Separator11: TMenuItem
+        Caption = '-'
+      end
       object MenuItem4: TMenuItem
-        Caption = 'Save Project'
+        Caption = 'Save project'
+        ShortCut = 16467
         OnClick = MenuItem4Click
       end
       object MenuItem5: TMenuItem
-        Caption = 'Save Project as'
+        Caption = 'Save project as ...'
+        ShortCut = 24659
         OnClick = MenuItem5Click
       end
+      object Separator12: TMenuItem
+        Caption = '-'
+      end
       object MenuItem43: TMenuItem
-        Caption = 'Export as image'
+        Caption = 'Export as image ...'
         OnClick = MenuItem43Click
+      end
+      object Separator13: TMenuItem
+        Caption = '-'
       end
       object MenuItem6: TMenuItem
         Caption = 'Close'
@@ -106,18 +488,20 @@ object Form1: TForm1
     object MenuItem49: TMenuItem
       Caption = 'Project'
       object MenuItem8: TMenuItem
-        Caption = 'Projekt settings'
+        Caption = 'Project settings ...'
+        ShortCut = 115
         OnClick = MenuItem8Click
       end
       object MenuItem16: TMenuItem
         Caption = 'Reload dependencies'
+        ShortCut = 116
         OnClick = MenuItem16Click
       end
       object Separator10: TMenuItem
         Caption = '-'
       end
       object MenuItem53: TMenuItem
-        Caption = 'Export line comments'
+        Caption = 'Export line comments ...'
         OnClick = MenuItem53Click
       end
     end
@@ -125,18 +509,22 @@ object Form1: TForm1
       Caption = 'Analyze'
       object MenuItem13: TMenuItem
         Caption = 'Show statistics'
+        ShortCut = 16433
         OnClick = MenuItem13Click
       end
       object MenuItem14: TMenuItem
         Caption = 'Show classes'
+        ShortCut = 16434
         OnClick = MenuItem14Click
       end
       object MenuItem25: TMenuItem
         Caption = 'Show cyclomatic complexity'
+        ShortCut = 16435
         OnClick = MenuItem25Click
       end
       object MenuItem44: TMenuItem
         Caption = 'Show callgraph'
+        ShortCut = 16436
         OnClick = MenuItem44Click
       end
       object Separator9: TMenuItem
@@ -144,14 +532,28 @@ object Form1: TForm1
       end
       object MenuItem47: TMenuItem
         Caption = 'Show chart statistics'
+        ShortCut = 16437
         OnClick = MenuItem46Click
       end
     end
     object MenuItem7: TMenuItem
       Caption = 'Edit'
+      object MenuItem57: TMenuItem
+        Caption = 'Search unit'
+        ShortCut = 16454
+        OnClick = MenuItem57Click
+      end
+      object MenuItem70: TMenuItem
+        Caption = 'Open code of selected unit'
+        ShortCut = 16453
+        OnClick = MenuItem52Click
+      end
+      object Separator14: TMenuItem
+        Caption = '-'
+      end
       object MenuItem15: TMenuItem
         AutoCheck = True
-        Caption = 'Grid'
+        Caption = 'Align units to grid'
         OnClick = MenuItem15Click
       end
       object Separator3: TMenuItem
@@ -162,11 +564,11 @@ object Form1: TForm1
         OnClick = MenuItem17Click
       end
       object MenuItem19: TMenuItem
-        Caption = 'Mark all childs'
+        Caption = 'Mark all children'
         OnClick = MenuItem19Click
       end
       object MenuItem20: TMenuItem
-        Caption = 'Mark all childs recursive'
+        Caption = 'Mark all children recursive'
         OnClick = MenuItem20Click
       end
       object MenuItem21: TMenuItem
@@ -182,7 +584,7 @@ object Form1: TForm1
         OnClick = MenuItem23Click
       end
       object MenuItem24: TMenuItem
-        Caption = 'Mark nodes with no childs'
+        Caption = 'Mark nodes with no children'
         OnClick = MenuItem24Click
       end
       object MenuItem55: TMenuItem
@@ -197,6 +599,67 @@ object Form1: TForm1
         OnClick = MenuItem18Click
       end
     end
+    object MenuItem62: TMenuItem
+      Caption = 'View'
+      object MenuItem58: TMenuItem
+        Caption = 'Zoom in'
+        ShortCut = 16491
+        OnClick = MenuItem58Click
+      end
+      object MenuItem59: TMenuItem
+        Caption = 'Zoom out'
+        ShortCut = 16493
+        OnClick = MenuItem59Click
+      end
+      object MenuItem60: TMenuItem
+        Caption = 'Zoom 100%'
+        ShortCut = 16432
+        OnClick = MenuItem60Click
+      end
+      object MenuItem61: TMenuItem
+        Caption = 'Fit graph to window'
+        ShortCut = 119
+        OnClick = MenuItem61Click
+      end
+      object Separator15: TMenuItem
+        Caption = '-'
+      end
+      object MenuItem63: TMenuItem
+        Caption = 'Show external units'
+        OnClick = MenuItem63Click
+      end
+      object MenuItem64: TMenuItem
+        Caption = 'Hide indirect dependencies'
+        OnClick = MenuItem64Click
+      end
+      object MenuItem65: TMenuItem
+        AutoCheck = True
+        Caption = 'Show outline of hidden units'
+        OnClick = MenuItem65Click
+      end
+      object Separator16: TMenuItem
+        Caption = '-'
+      end
+      object MenuItem66: TMenuItem
+        AutoCheck = True
+        Caption = 'Show unit list'
+        Checked = True
+        ShortCut = 120
+        OnClick = MenuItem66Click
+      end
+    end
+    object MenuItem67: TMenuItem
+      Caption = 'Help'
+      object MenuItem68: TMenuItem
+        Caption = 'Mouse and keyboard'
+        ShortCut = 112
+        OnClick = MenuItem68Click
+      end
+      object MenuItem69: TMenuItem
+        Caption = 'About'
+        OnClick = MenuItem69Click
+      end
+    end
   end
   object IniPropStorage1: TIniPropStorage
     StoredValues = <>
@@ -205,19 +668,28 @@ object Form1: TForm1
   end
   object OpenDialog1: TOpenDialog
     DefaultExt = '.fpu'
-    Filter = 'FPC-Understand file|*.fpu|All|*.*'
+    Filter = 'FPC-Understand or Lazarus project|*.fpu;*.lpi|All|*.*'
     Left = 240
     Top = 16
   end
   object SaveDialog1: TSaveDialog
     DefaultExt = '.fpu'
     Filter = 'FPC-Understand file|*.fpu|All|*.*'
+    Options = [ofOverwritePrompt, ofEnableSizing, ofViewDetail]
     Left = 312
     Top = 16
   end
   object PopupMenu1: TPopupMenu
+    OnPopup = PopupMenu1Popup
     Left = 40
     Top = 88
+    object MenuItem71: TMenuItem
+      Caption = 'Open code'
+      OnClick = MenuItem52Click
+    end
+    object Separator17: TMenuItem
+      Caption = '-'
+    end
     object MenuItem9: TMenuItem
       Caption = 'Center out of range nodes'
       OnClick = MenuItem9Click
@@ -240,11 +712,11 @@ object Form1: TForm1
         OnClick = MenuItem17Click
       end
       object MenuItem35: TMenuItem
-        Caption = 'Mark all childs'
+        Caption = 'Mark all children'
         OnClick = MenuItem19Click
       end
       object MenuItem36: TMenuItem
-        Caption = 'Mark all childs recursive'
+        Caption = 'Mark all children recursive'
         OnClick = MenuItem20Click
       end
       object MenuItem37: TMenuItem
@@ -257,9 +729,10 @@ object Form1: TForm1
       end
       object MenuItem39: TMenuItem
         Caption = 'Mark nodes with no parents'
+        OnClick = MenuItem23Click
       end
       object MenuItem40: TMenuItem
-        Caption = 'Mark nodes with no childs'
+        Caption = 'Mark nodes with no children'
         OnClick = MenuItem24Click
       end
       object MenuItem54: TMenuItem
@@ -282,6 +755,10 @@ object Form1: TForm1
       Caption = 'Hide selected'
       OnClick = MenuItem27Click
     end
+    object MenuItem72: TMenuItem
+      Caption = 'Hide all but selected and connected'
+      OnClick = MenuItem72Click
+    end
     object MenuItem28: TMenuItem
       Caption = 'Show selected'
       OnClick = MenuItem28Click
@@ -294,18 +771,18 @@ object Form1: TForm1
       Caption = '-'
     end
     object MenuItem31: TMenuItem
-      Caption = 'Open selected node folder'
+      Caption = 'Open folder of selected unit'
       OnClick = MenuItem31Click
     end
     object Separator7: TMenuItem
       Caption = '-'
     end
     object MenuItem32: TMenuItem
-      Caption = 'Add Selected node to .lpi file'
+      Caption = 'Add selected unit to .lpi file'
       OnClick = MenuItem32Click
     end
     object MenuItem42: TMenuItem
-      Caption = 'Remove selected from file project .lpi'
+      Caption = 'Remove selected unit from .lpi file ...'
       OnClick = MenuItem42Click
     end
   end
@@ -313,14 +790,14 @@ object Form1: TForm1
     Left = 40
     Top = 160
     object MenuItem52: TMenuItem
-      Caption = 'Open Code'
+      Caption = 'Open code'
       OnClick = MenuItem52Click
     end
     object Separator2: TMenuItem
       Caption = '-'
     end
     object MenuItem26: TMenuItem
-      Caption = 'Show statistic'
+      Caption = 'Show statistics'
       OnClick = MenuItem13Click
     end
     object MenuItem29: TMenuItem
@@ -343,6 +820,12 @@ object Form1: TForm1
       OnClick = MenuItem46Click
     end
   end
+  object OpenDialog3: TOpenDialog
+    DefaultExt = '.lpi'
+    Filter = 'Lazarus project|*.lpi|All|*.*'
+    Left = 312
+    Top = 160
+  end
   object OpenDialog2: TOpenDialog
     DefaultExt = '.pas;.pp;.lpr'
     Filter = 'Pascal File|*.pas; *.pp; *.lpr|All|*.*'
@@ -352,12 +835,14 @@ object Form1: TForm1
   object SaveDialog2: TSaveDialog
     DefaultExt = '.png'
     Filter = 'Portable network graphic|*.png|All|*.*'
+    Options = [ofOverwritePrompt, ofEnableSizing, ofViewDetail]
     Left = 40
     Top = 224
   end
   object SaveDialog3: TSaveDialog
     DefaultExt = '.csv'
     Filter = 'Comma separated file|*.csv|All|*.*'
+    Options = [ofOverwritePrompt, ofEnableSizing, ofViewDetail]
     Left = 312
     Top = 88
   end

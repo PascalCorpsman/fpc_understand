@@ -51,7 +51,7 @@ Implementation
 
 Procedure TForm12.FormCreate(Sender: TObject);
 Begin
-  caption := 'Warning';
+  caption := 'Add search path';
   Constraints.MinWidth := Width;
   Constraints.MinHeight := Height;
   Constraints.MaxHeight := Height;

@@ -20,7 +20,7 @@ Interface
 
 Uses
   Classes, SysUtils, Forms, Controls, Graphics, Dialogs, ComCtrls, StdCtrls,
-  Grids, ExtCtrls, Menus, ufpc_understand, ufpcparser;
+  Grids, ExtCtrls, Menus, LCLType, ufpc_understand, ufpcparser;
 
 Type
 
@@ -28,33 +28,41 @@ Type
 
   TForm5 = Class(TForm)
     Button1: TButton;
+    CheckBox1: TCheckBox;
+    Edit1: TEdit;
+    Label1: TLabel;
     ListBox1: TListBox;
     MenuItem1: TMenuItem;
     MenuItem2: TMenuItem;
     MenuItem3: TMenuItem;
+    PaintBox1: TPaintBox;
     Panel1: TPanel;
     Panel2: TPanel;
+    Panel3: TPanel;
     PopupMenu1: TPopupMenu;
     SaveDialog1: TSaveDialog;
     Splitter1: TSplitter;
     StringGrid1: TStringGrid;
     Procedure Button1Click(Sender: TObject);
+    Procedure Edit1Change(Sender: TObject);
     Procedure FormCreate(Sender: TObject);
+    Procedure FormShow(Sender: TObject);
     Procedure ListBox1Click(Sender: TObject);
     Procedure MenuItem1Click(Sender: TObject);
     Procedure MenuItem2Click(Sender: TObject);
+    Procedure PaintBox1Paint(Sender: TObject);
     Procedure StringGrid1CompareCells(Sender: TObject; ACol, ARow, BCol,
       BRow: Integer; Var Result: integer);
     Procedure StringGrid1DblClick(Sender: TObject);
-    Procedure StringGrid1HeaderClick(Sender: TObject; IsColumn: Boolean;
-      Index: Integer);
+    Procedure StringGrid1KeyDown(Sender: TObject; Var Key: Word;
+      Shift: TShiftState);
     Procedure StringGrid1PrepareCanvas(Sender: TObject; aCol, aRow: Integer;
       aState: TGridDrawState);
   private
     fCCColors: TCCColors;
-    fFileInfos: Array Of TProcInfos;
-    fStringGridSortDirection: Boolean;
+    fFileInfos: Array Of TProcInfos; // Index = Index in ListBox1 - 1
     fProject: TProject;
+    Procedure FillGrid(ListIndex: Integer; Filter: String; MinCC: Integer); // ListIndex = 0 -> Alle
   public
     Function LoadFunctions(aList: TProjectFilesInfo; Project: TProject): Boolean;
   End;
@@ -66,7 +74,11 @@ Implementation
 
 {$R *.lfm}
 
-Uses Unit13; // Code Window
+Uses math
+  , Unit13 // Code Window
+  , ugraphview
+  , uformtools
+  ;
 
 Const
   IndexFilename = 0;
@@ -88,34 +100,66 @@ End;
 Procedure TForm5.FormCreate(Sender: TObject);
 Begin
   caption := 'Cyclomatic complexity viewer';
+  SortGrid(StringGrid1, IndexCC, soDescending);
+End;
+
+Procedure TForm5.FormShow(Sender: TObject);
+Begin
+  StringGrid1.SetFocus;
+End;
+
+Procedure TForm5.Edit1Change(Sender: TObject);
+Begin
+  ListBox1Click(Nil);
+End;
+
+Procedure TForm5.FillGrid(ListIndex: Integer; Filter: String; MinCC: Integer);
+Var
+  i, j, cnt: Integer;
+Begin
+  Filter := LowerCase(Filter);
+  StringGrid1.BeginUpdate;
+  // Erst mal Platz für alle machen, dass ist deutlich schneller als jede Zeile einzeln anzufügen
+  cnt := 0;
+  For i := 0 To high(fFileInfos) Do cnt := cnt + length(fFileInfos[i]);
+  StringGrid1.RowCount := cnt + 1;
+  cnt := 0;
+  For i := 0 To high(fFileInfos) Do Begin
+    If (ListIndex <> 0) And (ListIndex - 1 <> i) Then Continue;
+    For j := 0 To high(fFileInfos[i]) Do Begin
+      If fFileInfos[i][j].CC < MinCC Then Continue;
+      If (Filter <> '') And (pos(Filter, LowerCase(fFileInfos[i][j].ClassName + '.' + fFileInfos[i][j].Name)) = 0) Then Continue;
+      inc(cnt);
+      StringGrid1.Cells[IndexFilename, cnt] := ListBox1.Items[i + 1];
+      StringGrid1.Cells[IndexKind, cnt] := fFileInfos[i][j].Method;
+      StringGrid1.Cells[IndexClass, cnt] := fFileInfos[i][j].ClassName;
+      StringGrid1.Cells[IndexName, cnt] := fFileInfos[i][j].Name;
+      StringGrid1.Cells[IndexCC, cnt] := inttostr(fFileInfos[i][j].CC);
+      StringGrid1.Cells[IndexCaseCC, cnt] := inttostr(fFileInfos[i][j].CaseCC);
+      StringGrid1.Cells[IndexLine, cnt] := inttostr(fFileInfos[i][j].BeginLineInFile);
+      StringGrid1.Cells[IndexLength, cnt] := inttostr(fFileInfos[i][j].EndLineInFile - fFileInfos[i][j].BeginLineInFile + 1);
+    End;
+  End;
+  StringGrid1.RowCount := cnt + 1;
+  StringGrid1.Columns[IndexFilename].Visible := (ListIndex = 0) And ListBox1.Visible;
+  SortGrid(StringGrid1, StringGrid1.SortColumn, StringGrid1.SortOrder);
+  StringGrid1.EndUpdate;
 End;
 
 Procedure TForm5.ListBox1Click(Sender: TObject);
 Var
-  i: Integer;
+  MinCC, i: Integer;
 Begin
   If ListBox1.ItemIndex <> -1 Then Begin
-    StringGrid1.Columns[IndexKind].Title.Caption := 'Kind';
-    StringGrid1.Columns[IndexClass].Title.Caption := 'Class';
-    StringGrid1.Columns[IndexName].Title.Caption := 'Name';
-    StringGrid1.Columns[IndexCC].Title.Caption := 'Complexity';
-    StringGrid1.Columns[IndexCaseCC].Title.Caption := 'Case Complexity';
-    StringGrid1.Columns[IndexLine].Title.Caption := 'Line';
-    StringGrid1.Columns[IndexLength].Title.Caption := 'Length';
-    StringGrid1.RowCount := length(fFileInfos[ListBox1.ItemIndex]) + 1;
-    fStringGridSortDirection := false;
-    For i := 0 To high(fFileInfos[ListBox1.ItemIndex]) Do Begin
-      StringGrid1.Cells[IndexFilename, i + 1] := ListBox1.Items[ListBox1.ItemIndex];
-      StringGrid1.Cells[IndexKind, i + 1] := fFileInfos[ListBox1.ItemIndex][i].Method;
-      StringGrid1.Cells[IndexClass, i + 1] := fFileInfos[ListBox1.ItemIndex][i].ClassName;
-      StringGrid1.Cells[IndexName, i + 1] := fFileInfos[ListBox1.ItemIndex][i].Name;
-      StringGrid1.Cells[IndexCC, i + 1] := inttostr(fFileInfos[ListBox1.ItemIndex][i].CC);
-      StringGrid1.Cells[IndexCaseCC, i + 1] := inttostr(fFileInfos[ListBox1.ItemIndex][i].CaseCC);
-      StringGrid1.Cells[IndexLine, i + 1] := inttostr(fFileInfos[ListBox1.ItemIndex][i].BeginLineInFile);
-      StringGrid1.Cells[IndexLength, i + 1] := inttostr(fFileInfos[ListBox1.ItemIndex][i].EndLineInFile - fFileInfos[ListBox1.ItemIndex][i].BeginLineInFile + 1);
-    End;
-    StringGrid1.SortColRow(true, IndexCC);
+    MinCC := 0;
+    If CheckBox1.Checked Then MinCC := fCCColors.LevelGood + 1;
+    FillGrid(ListBox1.ItemIndex, Edit1.Text, MinCC);
+    If StringGrid1.RowCount > 1 Then StringGrid1.Row := 1;
     StringGrid1.AutoSizeColumns;
+    For i := 0 To StringGrid1.ColCount - 1 Do Begin // Ein einzelner sehr langer Name soll nicht die Zahlen aus dem Bild schieben
+      If StringGrid1.ColWidths[i] > 230 Then StringGrid1.ColWidths[i] := 230;
+    End;
+    label1.Caption := format('%d methods', [StringGrid1.RowCount - 1]);
   End;
 End;
 
@@ -130,22 +174,24 @@ End;
 Procedure TForm5.MenuItem2Click(Sender: TObject);
 Var
   m: TMemoryStream;
-  j, i: Integer;
+  i: Integer;
 Begin
   // Export All as CSV
   If SaveDialog1.Execute Then Begin
     m := TMemoryStream.Create;
-    j := ListBox1.ItemIndex;
-    For i := 0 To ListBox1.Items.Count - 1 Do Begin
-      ListBox1.ItemIndex := i;
-      ListBox1Click(Nil);
-      StringGrid1.SaveToCSVStream(m, ';', i = 0, false);
+    For i := 1 To ListBox1.Items.Count - 1 Do Begin // 0 = Alle
+      FillGrid(i, '', 0);
+      StringGrid1.SaveToCSVStream(m, ';', i = 1, false);
     End;
     m.SaveToFile(SaveDialog1.FileName);
     m.free;
-    ListBox1.ItemIndex := j;
     ListBox1Click(Nil);
   End;
+End;
+
+Procedure TForm5.PaintBox1Paint(Sender: TObject);
+Begin
+  PaintCCLegend(PaintBox1, fCCColors);
 End;
 
 Procedure TForm5.StringGrid1CompareCells(Sender: TObject; ACol, ARow, BCol,
@@ -158,9 +204,9 @@ Begin
     result := strtointdef(StringGrid1.Cells[ACol, ARow], 0) - strtointdef(StringGrid1.Cells[BCol, BRow], 0);
   End
   Else Begin
-    result := CompareStr(StringGrid1.Cells[ACol, ARow], StringGrid1.Cells[BCol, BRow]);
+    result := CompareText(StringGrid1.Cells[ACol, ARow], StringGrid1.Cells[BCol, BRow]);
   End;
-  If Not fStringGridSortDirection Then Begin
+  If StringGrid1.SortOrder = soDescending Then Begin
     result := -Result;
   End;
 End;
@@ -168,92 +214,63 @@ End;
 Procedure TForm5.StringGrid1DblClick(Sender: TObject);
 Begin
   // Open Code
-  If StringGrid1.Selection.Top <> -1 Then Begin
+  If (Sender = StringGrid1) And (Not MouseOverRow(StringGrid1)) Then exit; // Doppelklick auf die Überschrift
+  If (StringGrid1.RowCount > 1) And (StringGrid1.Row > 0) Then Begin
     // Es gibt etwas zum Anspringen
-    form13.OpenFile(fProject, ListBox1.Items[ListBox1.ItemIndex], strtointdef(StringGrid1.Cells[IndexLine, StringGrid1.Selection.Top], -1));
+    form13.OpenFile(fProject, StringGrid1.Cells[IndexFilename, StringGrid1.Row], strtointdef(StringGrid1.Cells[IndexLine, StringGrid1.Row], -1));
   End
   Else Begin
     // Die Datei hat gar keine Erkannten Funktionen
-    If ListBox1.ItemIndex <> -1 Then Begin
+    If ListBox1.ItemIndex > 0 Then Begin
       form13.OpenFile(fProject, ListBox1.Items[ListBox1.ItemIndex]);
     End;
   End;
 End;
 
-Procedure TForm5.StringGrid1HeaderClick(Sender: TObject; IsColumn: Boolean;
-  Index: Integer);
-Var
-  i: Integer;
+Procedure TForm5.StringGrid1KeyDown(Sender: TObject; Var Key: Word;
+  Shift: TShiftState);
 Begin
-  If pos('\/', StringGrid1.Columns[Index].Title.Caption) <> 0 Then Begin
-    // Die Sortierrichtung der Spalte Drehen
-    StringGrid1.Columns[Index].Title.Caption := copy(StringGrid1.Columns[Index].Title.Caption, 1, pos('\/', StringGrid1.Columns[Index].Title.Caption) - 1);
-    StringGrid1.Columns[Index].Title.Caption := StringGrid1.Columns[Index].Title.Caption + '/\';
-    fStringGridSortDirection := false;
-  End
-  Else Begin
-    // 1. Alle "Pfeile" entfernen
-    For i := 0 To StringGrid1.Columns.Count - 1 Do Begin
-      If pos('\/', StringGrid1.Columns[i].Title.Caption) <> 0 Then Begin
-        StringGrid1.Columns[i].Title.Caption := copy(StringGrid1.Columns[i].Title.Caption, 1, pos('\/', StringGrid1.Columns[i].Title.Caption) - 1);
-      End;
-      If pos('/\', StringGrid1.Columns[i].Title.Caption) <> 0 Then Begin
-        StringGrid1.Columns[i].Title.Caption := copy(StringGrid1.Columns[i].Title.Caption, 1, pos('/\', StringGrid1.Columns[i].Title.Caption) - 1);
-      End;
-    End;
-    // 2. Anzeigen des "Pfeils
-    StringGrid1.Columns[Index].Title.Caption := StringGrid1.Columns[Index].Title.Caption + '\/';
-    fStringGridSortDirection := true;
+  If Key = VK_RETURN Then Begin
+    StringGrid1DblClick(MenuItem3);
+    Key := 0;
   End;
-  StringGrid1.SortColRow(true, index);
-  StringGrid1.AutoSizeColumns;
 End;
 
 Procedure TForm5.StringGrid1PrepareCanvas(Sender: TObject; aCol, aRow: Integer;
   aState: TGridDrawState);
-Var
-  val: integer;
 Begin
-  If gdSelected In aState Then exit;
-  If (acol In [IndexCC, IndexCaseCC]) And (aRow > 0) Then Begin
-    val := StrToIntDef(StringGrid1.Cells[aCol, aRow], 0);
-    If val <= fCCColors.LevelGood Then Begin
-      StringGrid1.Canvas.Brush.Color := fCCColors.ColorGood;
-    End
-    Else Begin
-      If val <= fCCColors.LevelModerate Then Begin
-        StringGrid1.Canvas.Brush.Color := fCCColors.ColorModerate;
-      End
-      Else Begin
-        If val <= fCCColors.LevelComplex Then Begin
-          StringGrid1.Canvas.Brush.Color := fCCColors.ColorComplex;
-        End
-        Else Begin
-          StringGrid1.Canvas.Brush.Color := fCCColors.ColorUnstable;
-        End;
-      End;
-    End;
+  If (acol In [IndexCC, IndexCaseCC]) And (aRow > 0) And (StringGrid1.Cells[aCol, aRow] <> '0') Then Begin
+    StringGrid1.Canvas.Brush.Color := CCToColor(fCCColors, StrToIntDef(StringGrid1.Cells[aCol, aRow], 0));
+    StringGrid1.Canvas.Font.Color := ReadableTextColor(StringGrid1.Canvas.Brush.Color);
   End;
 End;
 
 Function TForm5.LoadFunctions(aList: TProjectFilesInfo; Project: TProject): Boolean;
 Var
   i: Integer;
+  old: String;
 Begin
   fProject := Project;
   fCCColors := Project.CCColors;
   result := false;
+  old := '';
+  If ListBox1.ItemIndex > 0 Then old := ListBox1.Items[ListBox1.ItemIndex];
   ListBox1.Clear;
   setlength(fFileInfos, length(aList));
+  If high(aList) = -1 Then exit;
+  listbox1.items.add(format('All (%d units)', [length(aList)]));
   For i := 0 To high(aList) Do Begin
     listbox1.items.add(alist[i].FileName);
     fFileInfos[i] := alist[i].Methods;
   End;
-  If ListBox1.Items.Count > 0 Then result := true;
-  If ListBox1.items.Count <> 0 Then Begin
-    ListBox1.ItemIndex := 0;
-    ListBox1.Click;
-  End;
+  ListBox1.Visible := length(aList) > 1;
+  Splitter1.Visible := ListBox1.Visible;
+  Splitter1.Left := ListBox1.Left + ListBox1.Width; // Sonst landet er ggf. Links von der Liste
+  CheckBox1.Hint := format('Shows only methods with a complexity greater than %d', [fCCColors.LevelGood]);
+  ListBox1.ItemIndex := max(0, ListBox1.Items.IndexOf(old)); // Beim Aktualisieren die Auswahl behalten
+  ListBox1Click(Nil);
+  PaintBox1.Invalidate;
+  result := true;
 End;
 
 End.

@@ -20,7 +20,7 @@ Interface
 
 Uses
   Classes, SysUtils, Forms, Controls, Graphics, Dialogs, StdCtrls, ComCtrls,
-  Menus, laz.VirtualTrees, ufpc_understand;
+  Menus, ExtCtrls, LCLType, laz.VirtualTrees, ufpc_understand;
 
 Type
 
@@ -44,14 +44,21 @@ Type
 
   TForm3 = Class(TForm)
     Button1: TButton;
+    Edit1: TEdit;
     LazVirtualStringTree1: TLazVirtualStringTree;
     MenuItem1: TMenuItem;
     MenuItem2: TMenuItem;
+    MenuItem3: TMenuItem;
+    MenuItem4: TMenuItem;
+    Panel1: TPanel;
     PopupMenu1: TPopupMenu;
     SaveDialog1: TSaveDialog;
     StatusBar1: TStatusBar;
     Procedure Button1Click(Sender: TObject);
+    Procedure Edit1Change(Sender: TObject);
+    Procedure Edit1KeyDown(Sender: TObject; Var Key: Word; Shift: TShiftState);
     Procedure FormCreate(Sender: TObject);
+    Procedure FormShow(Sender: TObject);
     Procedure FormDestroy(Sender: TObject);
     Procedure LazVirtualStringTree1DblClick(Sender: TObject);
     Procedure LazVirtualStringTree1FreeNode(Sender: TBaseVirtualTree;
@@ -61,11 +68,19 @@ Type
     Procedure LazVirtualStringTree1GetText(Sender: TBaseVirtualTree;
       Node: PVirtualNode; Column: TColumnIndex; TextType: TVSTTextType;
       Var CellText: String);
+    Procedure LazVirtualStringTree1KeyDown(Sender: TObject; Var Key: Word;
+      Shift: TShiftState);
+    Procedure LazVirtualStringTree1PaintText(Sender: TBaseVirtualTree;
+      Const TargetCanvas: TCanvas; Node: PVirtualNode; Column: TColumnIndex;
+      TextType: TVSTTextType);
     Procedure MenuItem1Click(Sender: TObject);
+    Procedure MenuItem3Click(Sender: TObject);
+    Procedure MenuItem4Click(Sender: TObject);
   private
     CSV_export: TStringList;
     fList: TProjectFilesInfo; // Das wird aktuell noch nicht verwendet, könnte aber
     fProject: TProject;
+    Procedure SearchClass(SearchNext: Boolean); // Sucht Edit1.Text, SearchNext = True -> weiter ab dem gerade angewählten
   public
     Function LoadClasses(aList: TProjectFilesInfo; Project: TProject): Boolean;
   End;
@@ -78,7 +93,7 @@ Implementation
 {$R *.lfm}
 
 Uses
-  math
+  math, strutils
   , unit13; // Code Window
 
 Type
@@ -265,7 +280,8 @@ Begin
     // Das Parent von Ele ist nicht im Baum
     If Not InsertRootEle(Ele) Then Begin
       new(it);
-      it^.RootElement.parent := 'TObject';
+      it^.RootElement.parent := ifthen(ele^.RootElement.IsInterface, 'IUnknown', 'TObject');
+      it^.RootElement.IsInterface := ele^.RootElement.IsInterface;
       it^.RootElement.Name := ele^.RootElement.parent;
       it^.RootElement.FileName := '';
       it^.RootElement.Line := '';
@@ -292,10 +308,58 @@ End;
 
 Procedure TForm3.FormCreate(Sender: TObject);
 Begin
-  caption := 'Class info';
-  button1.Align := alBottom;
-  LazVirtualStringTree1.Align := alClient;
+  caption := 'Class hierarchy';
+  LazVirtualStringTree1.TreeOptions.SelectionOptions := LazVirtualStringTree1.TreeOptions.SelectionOptions + [toFullRowSelect];
+  LazVirtualStringTree1.TreeOptions.MiscOptions := LazVirtualStringTree1.TreeOptions.MiscOptions - [toToggleOnDblClick]; // Der Doppelklick öffnet den Code
   CSV_export := TStringList.Create;
+End;
+
+Procedure TForm3.FormShow(Sender: TObject);
+Begin
+  LazVirtualStringTree1.SetFocus;
+End;
+
+Procedure TForm3.SearchClass(SearchNext: Boolean);
+Var
+  n: PVirtualNode;
+  s: String;
+  i: Integer;
+  aData: PNodeData;
+Begin
+  s := LowerCase(Edit1.Text);
+  If s = '' Then exit;
+  n := LazVirtualStringTree1.GetFirstSelected();
+  If SearchNext And assigned(n) Then n := LazVirtualStringTree1.GetNext(n);
+  For i := 0 To LazVirtualStringTree1.TotalCount Do Begin // Einmal komplett rum
+    If Not assigned(n) Then n := LazVirtualStringTree1.GetFirst();
+    If Not assigned(n) Then break;
+    aData := LazVirtualStringTree1.GetNodeData(n);
+    If pos(s, LowerCase(aData^.Columns[0])) <> 0 Then Begin
+      LazVirtualStringTree1.ClearSelection;
+      LazVirtualStringTree1.FocusedNode := n;
+      LazVirtualStringTree1.Selected[n] := true;
+      LazVirtualStringTree1.ScrollIntoView(n, true);
+      Edit1.Font.Color := clDefault;
+      exit;
+    End;
+    n := LazVirtualStringTree1.GetNext(n);
+  End;
+  Edit1.Font.Color := clRed; // Nichts gefunden
+End;
+
+Procedure TForm3.Edit1Change(Sender: TObject);
+Begin
+  Edit1.Font.Color := clDefault;
+  SearchClass(false);
+End;
+
+Procedure TForm3.Edit1KeyDown(Sender: TObject; Var Key: Word;
+  Shift: TShiftState);
+Begin
+  If Key = VK_RETURN Then Begin
+    SearchClass(true);
+    Key := 0;
+  End;
 End;
 
 Procedure TForm3.FormDestroy(Sender: TObject);
@@ -318,8 +382,33 @@ Begin
         //adata^.Columns[1] := Root^.RootElement.FileName;
         //adata^.Columns[2] := Root^.RootElement.Line;
         Form13.OpenFile(fProject, adata^.Columns[1], strtointdef(adata^.Columns[2], -1));
+      End
+      Else Begin
+        LazVirtualStringTree1.Expanded[n] := Not LazVirtualStringTree1.Expanded[n]; // Gehört nicht zum Projekt
       End;
     End;
+  End;
+End;
+
+Procedure TForm3.LazVirtualStringTree1KeyDown(Sender: TObject; Var Key: Word;
+  Shift: TShiftState);
+Begin
+  If Key = VK_RETURN Then Begin
+    LazVirtualStringTree1DblClick(Nil);
+    Key := 0;
+  End;
+End;
+
+Procedure TForm3.LazVirtualStringTree1PaintText(Sender: TBaseVirtualTree;
+  Const TargetCanvas: TCanvas; Node: PVirtualNode; Column: TColumnIndex;
+  TextType: TVSTTextType);
+Var
+  aData: PNodeData;
+Begin
+  // Klassen die nicht zum Projekt gehören
+  aData := LazVirtualStringTree1.GetNodeData(Node);
+  If (length(aData^.Columns) >= 2) And (aData^.Columns[1] = '') And (Not (vsSelected In Node^.States)) Then Begin
+    TargetCanvas.Font.Color := clGrayText;
   End;
 End;
 
@@ -361,11 +450,32 @@ Begin
   End;
 End;
 
+Procedure TForm3.MenuItem3Click(Sender: TObject);
+Begin
+  // Expand all
+  LazVirtualStringTree1.FullExpand();
+End;
+
+Procedure TForm3.MenuItem4Click(Sender: TObject);
+Begin
+  // Collapse all
+  LazVirtualStringTree1.FullCollapse();
+End;
+
 Function TForm3.LoadClasses(aList: TProjectFilesInfo; Project: TProject
   ): Boolean;
 Var
   ClassCount: integer;
   InterfaceCount: integer;
+  KnownClasses, KnownInterfaces: TStringList;
+
+  Function IsInterfaceName(Const aName: String): Boolean;
+  Begin
+    If KnownInterfaces.IndexOf(aName) <> -1 Then exit(true);
+    If KnownClasses.IndexOf(aName) <> -1 Then exit(false);
+    // Nicht im Projekt definiert, dann bleibt nur die Namenskonvention: IStream, aber nicht TImage oder Indicator
+    result := (length(aName) > 1) And (aName[1] = 'I') And (aName[2] In ['A'..'Z']);
+  End;
 
   Function Traverse(Root: PRoot; aRoot: PVirtualNode): PVirtualNode;
   Var
@@ -399,7 +509,7 @@ Var
 
 Var
   CS: TClassSorter;
-  i, j, k, l, m: Integer;
+  i, j, k: Integer;
   aRoot, aroot2: PVirtualNode;
   it: TItem;
   interfaces: String;
@@ -410,16 +520,21 @@ Begin
   If high(aList) = -1 Then exit;
   fList := aList;
 
-  WithInterfaces := false;
+  KnownClasses := TStringList.Create;
+  KnownClasses.Sorted := true;
+  KnownInterfaces := TStringList.Create;
+  KnownInterfaces.Sorted := true;
   For i := 0 To high(aList) Do Begin
     For j := 0 To high(aList[i].FileInfo.aClasses) Do Begin
       If aList[i].FileInfo.aClasses[j].isInterface Then Begin
-        WithInterfaces := true;
-        break;
+        KnownInterfaces.Add(aList[i].FileInfo.aClasses[j].Name);
+      End
+      Else Begin
+        KnownClasses.Add(aList[i].FileInfo.aClasses[j].Name);
       End;
     End;
-    If WithInterfaces Then break;
   End;
+  WithInterfaces := KnownInterfaces.Count <> 0;
   cs := TClassSorter.Create(WithInterfaces);
   For i := 0 To high(aList) Do Begin
     For j := 0 To high(aList[i].FileInfo.aClasses) Do Begin
@@ -438,19 +553,14 @@ Begin
         interfaces := '';
         // Wir suchen aus der Parent Liste die Echte Klasse heraus und machen die Interfaces zu einer Kommaliste
         // Hat die Klasse nur Interfaces als Parent, dann bleibt TObject das Parent ;)
+        // Der Vorfahre kann auch eine Klasse sein, die nicht Teil des Projektes ist (z.B. TForm)
         For k := 0 To high(aList[I].FileInfo.aClasses[j].Parents) Do Begin
-          For m := 0 To high(aList) Do Begin
-            For l := 0 To high(aList[m].FileInfo.aClasses) Do Begin
-              If (aList[m].FileInfo.aClasses[l].Name = aList[i].FileInfo.aClasses[j].Parents[k]) Then Begin
-                If aList[m].FileInfo.aClasses[l].isInterface Then Begin
-                  If interfaces <> '' Then interfaces := interfaces + ', ';
-                  interfaces := interfaces + aList[m].FileInfo.aClasses[l].Name;
-                End
-                Else Begin
-                  it.parent := aList[i].FileInfo.aClasses[j].Parents[k];
-                End;
-              End;
-            End;
+          If (k = 0) And (it.IsInterface Or (Not IsInterfaceName(aList[i].FileInfo.aClasses[j].Parents[k]))) Then Begin
+            it.parent := aList[i].FileInfo.aClasses[j].Parents[k];
+          End
+          Else Begin
+            If interfaces <> '' Then interfaces := interfaces + ', ';
+            interfaces := interfaces + aList[i].FileInfo.aClasses[j].Parents[k];
           End;
         End;
         If interfaces <> '' Then Begin
@@ -460,6 +570,8 @@ Begin
       cs.AddItem(it);
     End;
   End;
+  KnownClasses.free;
+  KnownInterfaces.free;
   cs.Finish(); // Sortiert die Klassen Korrekt und fügt ggf Dummy abhängigkeiten ein so dass ein Zusammenhängender Baum entsteht.
   (*
    * Die Einträge dürfen leider nicht sortiert werden
@@ -479,6 +591,8 @@ Begin
   If WithInterfaces Then Begin
     LazVirtualStringTree1.FullExpand(aroot2);
   End;
+  LazVirtualStringTree1.Header.AutoFitColumns(false, smaAllColumns, 0, 0);
+  LazVirtualStringTree1.Header.Columns[0].Width := max(260, LazVirtualStringTree1.Header.Columns[0].Width);
   If WithInterfaces Then Begin
     StatusBar1.Panels[0].Text := format('%d interfaces, %d classes', [InterfaceCount, ClassCount]);
   End

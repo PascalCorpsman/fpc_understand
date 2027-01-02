@@ -3,7 +3,7 @@ object Form9: TForm9
   Height = 192
   Top = 124
   Width = 451
-  Caption = 'Form9'
+  Caption = 'Node details'
   ClientHeight = 192
   ClientWidth = 451
   OnCreate = FormCreate
@@ -15,8 +15,21 @@ object Form9: TForm9
     Top = 155
     Width = 75
     Anchors = [akRight, akBottom]
-    Caption = 'OK'
+    Cancel = True
+    Caption = 'Close'
+    ModalResult = 2
     OnClick = Button1Click
+    TabOrder = 1
+  end
+  object Button2: TButton
+    Left = 24
+    Height = 25
+    Top = 155
+    Width = 110
+    Anchors = [akLeft, akBottom]
+    Caption = 'Open code'
+    Default = True
+    ModalResult = 1
     TabOrder = 0
   end
   object Label1: TLabel
@@ -33,7 +46,7 @@ object Form9: TForm9
     Width = 413
     Anchors = [akTop, akLeft, akRight]
     ReadOnly = True
-    TabOrder = 1
+    TabOrder = 2
     Text = 'Edit1'
   end
   object Label2: TLabel
@@ -57,7 +70,7 @@ object Form9: TForm9
     Width = 413
     Anchors = [akTop, akLeft, akRight]
     ReadOnly = True
-    TabOrder = 2
+    TabOrder = 3
     Text = 'Edit2'
   end
   object Edit3: TEdit
@@ -67,7 +80,7 @@ object Form9: TForm9
     Width = 413
     Anchors = [akTop, akLeft, akRight]
     ReadOnly = True
-    TabOrder = 3
+    TabOrder = 4
     Text = 'Edit3'
   end
 end

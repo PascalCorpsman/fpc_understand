@@ -22,7 +22,7 @@ Uses
   classes, SysUtils, upascallexer;
 
 Const
-  LookbackCnt = 10; // Speichert die Historie der letzten "X" geparsten Tokens, 10 ist dabei ein empirisch ermittelter Wert.
+  LookbackCnt = 32; // Speichert die Historie der letzten "X" geparsten Tokens, 32 ist dabei ein empirisch ermittelter Wert.
 
 Type
 
@@ -75,6 +75,7 @@ Type
     , sInFunProc // Das eigentliche Messen der CC in der gefundenen Methode (inklusive der CC aller genesteten Methoden)
     , sScanIfComplexity // Scant den Teil zwischen "if" und "Then"
     , sScanUses // Liest einen Uses Teil ein.
+    , sInRecord // Wir Parsen einen Record / Object auf Top Level Ebene -> Skip bis zum passenden "end" (deren Methoden Deklarationen sind keine Implementierungen)
     );
 
 
@@ -104,25 +105,38 @@ Type
     ParseInternal: Integer; // Zähler der innerhalb einer Funktion / Procedure mitzählt ob wir eine genestete Funktion und oder einen Datentyp haben
     InCaseCounter: integer;
     ParseFunctionBody: Boolean; // True, wenn wir in einer Funktion "Parsen", genestete funktionen werden übersprungen
+    InFunctionHeader: Boolean; // True, von "Procedure" bis zum ersten Var, Const, Begin, ... nur dort sind "external" und "forward" keine normalen Bezeichner
+    InAsm: Boolean; // True, wenn wir innerhalb eines asm Blocks sind
+    IsProgram: Boolean; // True, wenn die Datei keine Unit ist -> es gibt kein "Implementation"
+    FirstToken: Boolean; // True, bis das 1. "echte" Token gesehen wurde
+    NestedClassStart: Boolean; // True, direkt nach "= class" innerhalb eines Klassen Interfaces
+    ParenDepth: Integer; // Anzahl der gerade offenen runden Klammern
+    NameDepth: Integer; // Anzahl der gerade offenen spitzen Klammern in einem Methodennamen (TFoo<T>.Bar)
+    RecordCounter: integer; // Verschachtelungstiefe von Records innerhalb von Funktionen
+    SkipDepth: integer; // <> 0, wenn der Teil zwischen {$ELSE} und {$ENDIF} übersprungen wird
+    fLastError: String;
     fSearchpaths: TStringlist; // Temporäre Liste die Während ParseFile zum auflösen von Dateipfaden genutzt wird
     Procedure OnHandleToken(Sender: TObject; Const Token: TToken);
     Procedure AddClassToClassList(Const aToken: TToken);
     Procedure AddInterfaceToClassList(Const aToken: TToken);
+    Procedure AddParent(Const Token: TToken); // Fügt der Klasse aClassindex einen Vorfahren / ein Interface hinzu
 
     Procedure InitLookback();
     Procedure PushLookback(Value: TToken);
     Function Last(Index: Integer): TToken; // 0 = der Letzte, 1 = der Vorletzte ...
+    Function LastDeclaredName(): TToken; // Der Bezeichner links vom letzten "=", auch wenn dieser Generisch ist
 
     Function OnResolveFileRequest(Sender: TObject; aFilename: String): String;
   public
     Property ProcInfos: TProcInfos read Infos;
     Property FileInfo: TFileInfo read fFileInfo;
+    Property LastError: String read fLastError; // Die Fehlermeldung, wenn ParseFile False zurück gibt
     Function ParseFile(aFilename: String; Searchpaths: TStringlist): Boolean;
   End;
 
 Implementation
 
-Uses Dialogs, FileUtil, math;
+Uses FileUtil, LazFileUtils, math;
 
 Procedure Nop(); // Nur zum Debuggen
 Begin
@@ -132,7 +146,7 @@ End;
 Procedure TFPCParser.OnHandleToken(Sender: TObject; Const Token: TToken);
 Var
   i: Integer;
-  found: Boolean;
+  s: String;
 Begin
   If (lastCodeLine <> Token.ParsedLine) And (Token.Kind <> tkComment) Then Begin
     lastCodeLine := Token.ParsedLine;
@@ -146,6 +160,22 @@ Begin
     inc(fFileInfo.NumberofCommentLines);
   End;
   (* filter everything irrelevant out ;) *)
+  s := lowercase(Token.Value);
+  If (Token.Kind = tkCompilerDirective) Then Begin
+    (*
+     * {$IFDEF bla} .. {$ELSE} .. {$ENDIF} mitten in einer Funktion oder Klasse:
+     * Würden beide Teile ausgewertet, dann passt z.b. die Anzahl der Begin nicht mehr zur Anzahl der End -> es zählt nur der 1. Teil
+     *)
+    If (pos('{$endif', s) = 1) Or (pos('{$ifend', s) = 1) Then Begin
+      SkipDepth := max(0, SkipDepth - 1);
+    End
+    Else If (pos('{$if', s) = 1) Then Begin
+      If SkipDepth > 0 Then inc(SkipDepth);
+    End
+    Else If (pos('{$else', s) = 1) Then Begin
+      If (SkipDepth = 0) And (Not (State In [sIdle, sScanUses])) Then SkipDepth := 1;
+    End;
+  End;
   If (Token.Kind = tkComment) Or ((Token.Kind = tkString) And (state <> sInInterfaceGUID)) Or (Token.Kind = tkCompilerDirective) Then Exit;
   If (token.Kind = tkIdentifier) And (ParseFunctionBody) Then Begin
     aProcInfo.IdentifierList[aProcInfo.IdentifierListCnt] := Token.Value;
@@ -154,13 +184,19 @@ Begin
       setlength(aProcInfo.IdentifierList, high(aProcInfo.IdentifierList) + 1025);
     End;
   End;
+  If SkipDepth > 0 Then exit;
+  If FirstToken Then Begin
+    FirstToken := false;
+    IsProgram := s <> 'unit'; // Program, Library oder eine Datei ohne Kopf
+  End;
   (*
    * Strategie:
    * 1. Suchen nach Schlüsselwort "Procedur" / "Funktion", dabei wissen ob wir gerade in einer Klassendeklaration sind und über oder unter "implementation"
    *
    *)
-  If (token.Kind = tkKeyWord) And (lowercase(Token.Value) = 'implementation') Then Begin
+  If (token.Kind = tkKeyWord) And (s = 'implementation') Then Begin
     BelowImplementation := true;
+    State := sIdle; // Egal was davor schief gelaufen ist, ab hier geht es sauber weiter.
   End;
   Case State Of
     sIdle: Begin
@@ -172,32 +208,22 @@ Begin
          * 1. Eine Klassen Forwärts deklaration -> Gleich wieder "Raus"
          * 2. Eine echte Klassen Deklaration -> Alles überlesen bis zum passenden "End;"
          *)
-        If (Last(0).Value = '=') And (lowercase(Token.Value) = 'class') Then Begin
+        If (Last(0).Value = '=') And (s = 'class') Then Begin
           State := sInClassStart;
-          If last(1).Value = '>' Then Begin
-            found := false;
-            For i := 2 To LookbackCnt - 1 Do Begin
-              If lowercase(Last(i).Value) = 'generic' Then Begin
-                AddClassToClassList(Last(i - 1));
-                found := true;
-                break;
-              End;
-            End;
-            If Not found Then Begin
-              Raise exception.create('Error unable to determine the Name of class declared in (' + inttostr(Token.Line) + ')');
-            End;
-          End
-          Else Begin
-            AddClassToClassList(Last(1))
-          End;
+          Counter := 0;
+          AddClassToClassList(LastDeclaredName());
         End;
-        If (Last(0).Value = '=') And (lowercase(Token.Value) = 'interface') Then Begin
+        If (Last(0).Value = '=') And ((s = 'interface') Or (s = 'dispinterface')) Then Begin
           State := sInInterfaceStart;
-          AddInterfaceToClassList(Last(1))
+          AddInterfaceToClassList(LastDeclaredName());
         End;
-        If BelowImplementation Then Begin
-          If (lowercase(Token.Value) = 'procedure') Or (lowercase(Token.Value) = 'function') Or
-            (lowercase(Token.Value) = 'constructor') Or (lowercase(Token.Value) = 'destructor') Then Begin
+        If (s = 'record') Or ((s = 'object') And ((Last(0).Value = '=') Or (lowercase(Last(0).Value) = 'packed'))) Then Begin
+          State := sInRecord;
+          Counter := 1;
+        End;
+        If BelowImplementation Or IsProgram Then Begin
+          If ((s = 'procedure') Or (s = 'function') Or (s = 'constructor') Or (s = 'destructor') Or (s = 'operator'))
+            And (Last(0).Value <> '=') And (Last(0).Value <> ':') And (lowercase(Last(0).Value) <> 'to') Then Begin // Procedure Typen und Variablen sind keine Methoden
             // We actually found a real Declaration of a Procedure / Function ;)
             state := sParseFunProcName;
             aProcInfo.LineInFile := Token.Line;
@@ -210,9 +236,10 @@ Begin
             aProcInfo.IdentifierListCnt := 0;
             setlength(aProcInfo.IdentifierList, 1024);
             InCaseCounter := 0;
+            NameDepth := 0;
           End;
         End;
-        If lowercase(token.Value) = 'uses' Then Begin
+        If s = 'uses' Then Begin
           UsesMerge := false;
           state := sScanUses;
         End;
@@ -264,18 +291,18 @@ Begin
         End;
       End;
     sInClassStart: Begin
-        If lowercase(token.Value) = 'helper' Then Begin
-          // siehe: https://www.freepascal.org/docs-html/ref/refse65.html#x125-14900010.2
-          Raise exception.Create('Class helper not yet supported by parser.');
-        End;
         If (Token.Value = '(') Then Begin // ggf. überlesen von "Parent"
           PrevState := State;
           State := sInClassParents;
+          NameDepth := 0;
         End;
         If (token.Value = ';') Then State := sIdle; // War nur ne Classen Forwärts Deklaration
-        If (lowercase(token.Value) = 'of') Then State := sIdle; // War nur ne Klassen Forwärts Deklaration
-        If ((token.Kind = tkKeyWord) Or (token.Kind = tkIdentifier)) And (Not (lowercase(Token.Value) = 'of')) Then Begin
+        If (s = 'of') Or (s = 'end') Then State := sIdle; // War nur ne Klassen Forwärts Deklaration, oder eine leere Klasse
+        // class sealed, class abstract, class helper (siehe: https://www.freepascal.org/docs-html/ref/refse65.html#x125-14900010.2) -> da kommt ggf. noch der Parent
+        If ((token.Kind = tkKeyWord) Or (token.Kind = tkIdentifier)) And (State = sInClassStart)
+          And (s <> 'sealed') And (s <> 'abstract') And (s <> 'helper') Then Begin
           State := sInClassInterface;
+          NestedClassStart := false;
           Counter := 1;
         End;
       End;
@@ -283,33 +310,32 @@ Begin
         If (Token.Value = '(') Then Begin // ggf. überlesen von "Parent"
           PrevState := State;
           State := sInInterfaceParents;
+          NameDepth := 0;
         End;
         If (Token.Value = '[') Then Begin // ggf. überlesen von "Parent"
           PrevState := State;
           State := sInInterfaceGUID;
         End;
-        If ((token.Kind = tkKeyWord) Or (token.Kind = tkIdentifier)) Then Begin
+        If (token.Value = ';') Or (s = 'end') Then Begin // War nur ne Interface Forwärts Deklaration, oder ein leeres Interface
+          State := sIdle;
+        End
+        Else If ((token.Kind = tkKeyWord) Or (token.Kind = tkIdentifier)) Then Begin
           State := sInInterfaceInterface;
+          NestedClassStart := false;
           Counter := 1;
         End;
       End;
     sInClassParents: Begin
         If (Token.Kind = tkOperator) And (Token.Value = ')') Then Begin
-          State := sInClassStart;
+          State := PrevState;
         End;
-        If (token.Kind <> tkOperator) Then Begin // Es kommen nur "," und ")" for.
-          setlength(fFileInfo.aClasses[aClassindex].Parents, high(fFileInfo.aClasses[aClassindex].Parents) + 2);
-          fFileInfo.aClasses[aClassindex].Parents[high(fFileInfo.aClasses[aClassindex].Parents)] := Token.Value;
-        End;
+        AddParent(Token);
       End;
     sInInterfaceParents: Begin
         If (Token.Kind = tkOperator) And (Token.Value = ')') Then Begin
           State := sInInterfaceStart;
         End;
-        If (token.Kind <> tkOperator) Then Begin // Es kommen nur "," und ")" for.
-          setlength(fFileInfo.aClasses[aClassindex].Parents, high(fFileInfo.aClasses[aClassindex].Parents) + 2);
-          fFileInfo.aClasses[aClassindex].Parents[high(fFileInfo.aClasses[aClassindex].Parents)] := Token.Value;
-        End;
+        AddParent(Token);
       End;
     sInInterfaceGUID: Begin
         If (Token.Kind = tkOperator) And (Token.Value = ']') Then Begin
@@ -319,27 +345,41 @@ Begin
           // Todo: Theoretisch könnte man hier den String der die GUID ist auch irgendwie verarbeiten ..
         End;
       End;
-    sInParams: Begin // Alles ignorieren bis ")" und dann wieder zurück zu dem was wir waren.
+    sInParams: Begin // Alles ignorieren bis zum passenden ")" und dann wieder zurück zu dem was wir waren.
+        If Token.Value = '(' Then inc(ParenDepth);
         If (Token.Kind = tkOperator) And (Token.Value = ')') Then Begin
-          State := PrevState;
+          dec(ParenDepth);
+          If ParenDepth = 0 Then State := PrevState;
         End;
       End;
-    sInInterfaceInterface,
+    sInRecord,
+      sInInterfaceInterface,
       sInClassInterface: Begin
-        If (Last(0).Value = '=') And (lowercase(token.Value) = 'record') Then Begin // Eine Record Definition innerhalb des Klassen Interfaces ..
+        If NestedClassStart Then Begin // Das Token nach dem "= class" einer genesteten Klasse
+          If (Token.Value = '(') And (lowercase(Last(0).Value) = 'class') Then Begin
+            PrevState := State;
+            State := sInClassParents;
+            NameDepth := 0;
+          End
+          Else Begin
+            If (Token.Value = ';') Or (s = 'of') Then dec(Counter); // Nur eine Forwärts Deklaration, "class of" oder "class(Parent);" -> kein eigenes End
+            NestedClassStart := false;
+          End;
+        End;
+        If (s = 'record') Then Begin // Eine Record Definition innerhalb des Klassen Interfaces ..
           inc(Counter);
         End;
-        If (Last(0).Value = '=') And (lowercase(token.Value) = 'class') Then Begin // Eine weitere Klassen Definition innerhalb eines Klassen Interfaces
-          Raise exception.create('Error in ' + Filename + LineEnding +
-            'Line: ' + inttostr(Token.Line) + ' found nested class definition, is not supported by scanner !');
+        If (Last(0).Value = '=') And (s = 'object') Then Begin // Eine Object Definition innerhalb eines Klassen Interfaces
+          inc(Counter);
         End;
-        If (Last(0).Value = '=') And (lowercase(token.Value) = 'object') Then Begin // Eine weitere Klassen Definition innerhalb eines Klassen Interfaces
-          Raise exception.create('Error in ' + Filename + LineEnding +
-            'Line: ' + inttostr(Token.Line) + ' found nested object definition, is not supported by scanner !');
+        If (Last(0).Value = '=') And (s = 'class') Then Begin // Eine weitere Klassen Definition innerhalb eines Klassen Interfaces
+          AddClassToClassList(LastDeclaredName());
+          inc(Counter);
+          NestedClassStart := true;
         End;
-        If (lowercase(Last(0).Value) = 'end') And (Token.Value = ';') Then Begin
+        If (s = 'end') Then Begin
           dec(Counter);
-          If Counter = 0 Then Begin
+          If Counter <= 0 Then Begin
             State := sIdle;
           End;
         End;
@@ -351,20 +391,34 @@ Begin
            Procedure TForm.Blub;
            Procedure Blub();
            function Blub:<identifier>;
+           Procedure TForm<T>.Blub;
+           Operator + (a, b: TBlub) c: TBlub;
          *)
-        Case Token.Value Of // Achtung, bei Prüfungen auf Zeichenketten müsste da ein Lowercase mit hinzu
-          '.': aProcInfo.ClassName := aProcInfo.Name;
-          '(': Begin
-              PrevState := sParseFunProcName;
-              State := sInParams;
-            End;
-          ':', ';': Begin
-              State := sInFunProc;
-              Counter := 0;
-              ParseInternal := 0;
-            End;
+        If (Token.Value = '.') And (NameDepth = 0) Then Begin
+          aProcInfo.ClassName := aProcInfo.Name;
+        End
+        Else If (aProcInfo.Name = '') Or (Last(0).Value = '.') Then Begin
+          aProcInfo.Name := Token.Value;
+          If Token.Value = ':' Then State := sIdle; // Eine Variable die "operator" heist
+        End
         Else Begin
-            aProcInfo.Name := Token.Value;
+          Case Token.Value Of
+            '<': inc(NameDepth);
+            '>': dec(NameDepth);
+            '(': Begin
+                PrevState := sParseFunProcName;
+                State := sInParams;
+                ParenDepth := 1;
+              End;
+            ':', ';': If NameDepth <= 0 Then Begin
+                State := sInFunProc;
+                Counter := 0;
+                ParseInternal := 0;
+                ParenDepth := 0;
+                RecordCounter := 0;
+                InAsm := false;
+                InFunctionHeader := true;
+              End;
           End;
         End;
       End;
@@ -372,47 +426,87 @@ Begin
         (*
          * alles was sein eigenes "End" hat muss den Counter natürlich erhöhen ;)
          *)
-        If (Last(0).Value = '=') And (lowercase(token.Value) = 'record') Then Begin
-          inc(ParseInternal);
-          inc(Counter);
+        If RecordCounter > 0 Then Begin // Alles innerhalb eines Records ignorieren
+          If s = 'record' Then inc(RecordCounter);
+          If s = 'end' Then dec(RecordCounter);
+          PushLookback(Token);
+          exit;
         End;
-        If (LowerCase(token.Value) = 'procedure') Or (LowerCase(token.Value) = 'function') Then Begin
-          inc(ParseInternal);
+        If InAsm Then Begin // In Assembler Blöcken gibt es nur das "End", aber kein @end
+          If (s <> 'end') Or (Last(0).Value = '@') Then Begin
+            PushLookback(Token);
+            exit;
+          End;
+          InAsm := false;
+        End;
+        If InFunctionHeader And ((s = 'external') Or (s = 'forward')
+          Or ((s = '(') And (lowercase(Last(0).Value) = 'inline'))) Then Begin // Nur eine Deklaration oder inline($..) Maschinencode, es kommt kein Begin .. End
+          If ParseInternal = 0 Then Begin
+            State := sIdle;
+          End
+          Else Begin
+            dec(ParseInternal);
+            dec(aProcInfo.CC);
+          End;
+          InFunctionHeader := false;
+        End;
+        If (ParenDepth = 0) And ((s = 'var') Or (s = 'const') Or (s = 'type') Or (s = 'label')) Then InFunctionHeader := false; // In Klammern sind es Parameter
+        If (Counter = 0) And (s = 'record') Then Begin
+          RecordCounter := 1;
+        End;
+        If ((s = 'procedure') Or (s = 'function'))
+          And (Last(0).Value <> '=') And (Last(0).Value <> ':') And (lowercase(Last(0).Value) <> 'to') Then Begin // Procedure Typen und Variablen sind keine Methoden
+          If Counter = 0 Then Begin // sonst eine Anonyme Methode, deren Begin .. End ist ein ganz normaler Block
+            inc(ParseInternal);
+            InFunctionHeader := true;
+          End;
           inc(aProcInfo.CC); // Eine Genestete Methode erhöht auch !
         End;
-        If lowercase(Token.Value) = 'begin' Then Begin
+        If (s = 'begin') Or (s = 'asm') Then Begin
           If (counter = 0) And (ParseInternal = 0) Then Begin
             ParseFunctionBody := true;
             aProcInfo.BeginLineInFile := Token.Line;
           End;
+          InFunctionHeader := false;
+          InAsm := s = 'asm';
           inc(Counter);
           If InCaseCounter > 0 Then inc(InCaseCounter);
         End;
-        If lowercase(Token.Value) = 'case' Then Begin
+        If s = 'try' Then Begin
+          inc(Counter);
+          If InCaseCounter > 0 Then inc(InCaseCounter);
+        End;
+        If s = 'case' Then Begin
           inc(InCaseCounter);
           inc(Counter);
         End;
+        If s = '(' Then inc(ParenDepth);
+        If s = ')' Then dec(ParenDepth);
 
-        If (lowercase(Token.Value) = 'if') Then Begin
+        If (s = 'if') Then Begin
           inc(aProcInfo.CC);
           state := sScanIfComplexity;
         End;
-        If (lowercase(Token.Value) = 'case') Then inc(aProcInfo.CC);
+        If (s = 'case') Then inc(aProcInfo.CC);
         (*
          * Wir dürfen nur die : zählen die zwischen Begin und End Stehen,
          * Da Counter mit dem 1, Begin steigt passt das dann. Und um die Genesteten auch korrekt zu
          * Berücksichtigen muss es ParseInternal sein.!
+         * Innerhalb von Klammern ist es eine Formatangabe, z.b. Writeln(x: 3: 2)
          *)
-        If (lowercase(Token.Value) = ':') And (InCaseCounter > 0) Then Begin
+        If (s = ':') And (InCaseCounter > 0) And (ParenDepth <= 0) Then Begin
           inc(aProcInfo.CaseCC);
           inc(aProcInfo.CC);
         End;
-        If (lowercase(Token.Value) = 'while') Then inc(aProcInfo.CC);
-        If (lowercase(Token.Value) = 'repeat') Then inc(aProcInfo.CC);
-        If (lowercase(Token.Value) = 'for') Then inc(aProcInfo.CC);
-        If (lowercase(Token.Value) = 'end') Then Begin
+        If (s = 'while') Then inc(aProcInfo.CC);
+        If (s = 'repeat') Then inc(aProcInfo.CC);
+        If (s = 'for') Then inc(aProcInfo.CC);
+        If (s = 'end') Then Begin
           If InCaseCounter > 0 Then dec(InCaseCounter);
           dec(Counter);
+          If (Counter < 0) Then Begin // Ein "End" ohne "Begin" -> das war keine Methode
+            State := sIdle;
+          End;
           If (Counter = 0) Then Begin
             If (ParseInternal = 0) Then Begin
               // Geschafft speichern der Ergebnisse ;)
@@ -427,9 +521,9 @@ Begin
         End;
       End;
     sScanIfComplexity: Begin
-        If (lowercase(Token.Value) = 'then') Then State := sInFunProc;
-        If (lowercase(Token.Value) = 'and') Then inc(aProcInfo.CC);
-        If (lowercase(Token.Value) = 'or') Then inc(aProcInfo.CC);
+        If (s = 'then') Then State := sInFunProc;
+        If (s = 'and') Then inc(aProcInfo.CC);
+        If (s = 'or') Then inc(aProcInfo.CC);
       End;
   End;
   PushLookback(Token);
@@ -453,6 +547,17 @@ Begin
   fFileInfo.aClasses[high(fFileInfo.aClasses)].Parents := Nil;
   fFileInfo.aClasses[high(fFileInfo.aClasses)].isInterface := false;
   aClassindex := high(fFileInfo.aClasses);
+End;
+
+Procedure TFPCParser.AddParent(Const Token: TToken);
+Begin
+  If Token.Value = '<' Then inc(NameDepth); // class(TList<TFoo>), TFoo ist kein Parent
+  If Token.Value = '>' Then dec(NameDepth);
+  If (token.Kind = tkOperator) Or (token.Kind = tkKeyWord) Or (NameDepth > 0) Then exit; // Keyword = "specialize"
+  If (Last(0).Value <> '.') Or (Not assigned(fFileInfo.aClasses[aClassindex].Parents)) Then Begin // class(Forms.TForm), nur TForm ist das Parent
+    setlength(fFileInfo.aClasses[aClassindex].Parents, high(fFileInfo.aClasses[aClassindex].Parents) + 2);
+  End;
+  fFileInfo.aClasses[aClassindex].Parents[high(fFileInfo.aClasses[aClassindex].Parents)] := Token.Value;
 End;
 
 Procedure TFPCParser.AddInterfaceToClassList(Const aToken: TToken);
@@ -491,28 +596,49 @@ Begin
   result := LoockBack.Lookback[(LoockBack.LookbackPtr - Index - 1 + 2 * LookbackCnt) Mod LookbackCnt];
 End;
 
+Function TFPCParser.LastDeclaredName(): TToken;
+Var
+  i: Integer;
+Begin
+  result := Last(1);
+  If result.Value <> '>' Then exit;
+  // generic TFoo<T> = class, oder im Delphi Mode TFoo<T> = class
+  For i := 2 To LookbackCnt - 2 Do Begin
+    If Last(i).Value = '<' Then Begin
+      result := Last(i + 1);
+      exit;
+    End;
+  End;
+End;
+
 Function TFPCParser.OnResolveFileRequest(Sender: TObject; aFilename: String
   ): String;
-Var
-  i, j: Integer;
-  lFilename, ext: String;
-  fl: TStringList;
-Begin
-  result := '';
-  If Not assigned(fSearchpaths) Then exit;
-  ext := ExtractFileExt(aFilename);
-  ext := '*' + ext;
-  lFilename := lowercase(aFilename);
-  For i := 0 To fSearchpaths.Count - 1 Do Begin
-    fl := FindAllFiles(fSearchpaths[i], ext, false);
-    For j := 0 To fl.Count - 1 Do Begin
-      If lowercase(ExtractFileName(fl[j])) = lFilename Then Begin
-        result := fl[j];
-        fl.free;
-        exit;
-      End;
+
+  Function FindIn(Const Path: String): String;
+  Const
+    DefaultExtensions: Array[0..3] Of String = ('', '.inc', '.pp', '.pas'); // {$I bla} ohne Endung
+  Var
+    i: Integer;
+  Begin
+    result := '';
+    For i := 0 To high(DefaultExtensions) Do Begin
+      If (i > 0) And (ExtractFileExt(aFilename) <> '') Then exit;
+      result := FindDiskFileCaseInsensitive(ResolveDots(IncludeTrailingPathDelimiter(Path) + aFilename + DefaultExtensions[i]));
+      If (result <> '') And FileExists(result) Then exit;
+      result := '';
     End;
-    fl.free;
+  End;
+
+Var
+  i: Integer;
+Begin
+  aFilename := GetForcedPathDelims(aFilename);
+  // Der Compiler sucht auch zuerst im Verzeichnis der Datei die das {$I ..} beinhaltet
+  result := FindIn(ExtractFilePath(Filename));
+  If (result <> '') Or (Not assigned(fSearchpaths)) Then exit;
+  For i := 0 To fSearchpaths.Count - 1 Do Begin
+    result := FindIn(fSearchpaths[i]);
+    If result <> '' Then exit;
   End;
 End;
 
@@ -531,8 +657,18 @@ Begin
   fFileInfo.aUses := Nil;
   fFileInfo.aImplementationUses := Nil;
   fSearchpaths := Searchpaths;
+  fLastError := '';
+  ParseFunctionBody := false;
+  UsesMerge := false;
+  FirstToken := true;
+  IsProgram := false;
+  NestedClassStart := false;
+  Counter := 0;
+  InCaseCounter := 0;
+  ParseInternal := 0;
+  SkipDepth := 0;
+  lexer := TpascalLexer.Create();
   Try
-    lexer := TpascalLexer.Create();
     lexer.OnHandleToken := @OnHandleToken;
     lexer.OnResolveFileRequest := @OnResolveFileRequest;
     BelowImplementation := false;
@@ -544,14 +680,14 @@ Begin
     lastCommentLine := -1;
     lexer.LexFile(aFilename);
     fFileInfo.NumberOfTotalLines := max(0, lexer.TotalParsedLineCount - 1);
-    fFileInfo.NumberOfEmptyLines := max(0, lexer.EmptyLineCount - 1);
-    lexer.free;
+    fFileInfo.NumberOfEmptyLines := lexer.EmptyLineCount;
     result := true;
   Except
     On e: Exception Do Begin
-      showmessage(E.Message + LineEnding + 'File:' + aFilename);
+      fLastError := e.Message;
     End;
   End;
+  lexer.free;
   fSearchpaths := Nil;
 End;
 

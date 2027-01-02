@@ -9,50 +9,92 @@ object Form6: TForm6
   Position = poScreenCenter
   LCLVersion = '3.99.0.0'
   OnCreate = FormCreate
-  object Button1: TButton
-    Left = 96
-    Height = 25
-    Top = 512
-    Width = 75
-    Caption = 'OK'
-    TabOrder = 0
-    OnClick = Button1Click
+  object Panel1: TPanel
+    Left = 0
+    Height = 49
+    Top = 507
+    Width = 771
+    Align = alBottom
+    BevelOuter = bvNone
+    ClientHeight = 49
+    ClientWidth = 771
+    TabOrder = 1
+    object PaintBox1: TPaintBox
+      Left = 8
+      Height = 37
+      Hint = 'Cyclomatic complexity (CC) by McCabe = 1 + number of decisions (if, while, for, case, ..) of a method.'#10'The limits can be changed in the project settings.'
+      Top = 6
+      Width = 647
+      Align = alClient
+      BorderSpacing.Left = 8
+      BorderSpacing.Top = 6
+      BorderSpacing.Right = 8
+      BorderSpacing.Bottom = 6
+      ParentShowHint = False
+      ShowHint = True
+      OnPaint = PaintBox1Paint
+    end
+    object Button1: TButton
+      Left = 663
+      Height = 33
+      Top = 8
+      Width = 100
+      Align = alRight
+      BorderSpacing.Top = 8
+      BorderSpacing.Right = 8
+      BorderSpacing.Bottom = 8
+      Cancel = True
+      Caption = 'Close'
+      TabOrder = 0
+      OnClick = Button1Click
+    end
   end
   object StringGrid1: TStringGrid
-    Left = 16
-    Height = 352
+    Left = 8
+    Height = 499
     Top = 8
-    Width = 456
+    Width = 755
+    Align = alClient
+    BorderSpacing.Left = 8
+    BorderSpacing.Top = 8
+    BorderSpacing.Right = 8
     ColCount = 7
+    ColumnClickSorts = True
     Columns = <    
       item
         Title.Caption = 'Filename'
       end    
       item
+        Alignment = taRightJustify
         Title.Caption = 'Code lines'
       end    
       item
+        Alignment = taRightJustify
         Title.Caption = 'Total lines'
       end    
       item
-        Title.Caption = 'Classes count'
+        Alignment = taRightJustify
+        Title.Caption = 'Classes'
       end    
       item
-        Title.Caption = 'Methods count'
+        Alignment = taRightJustify
+        Title.Caption = 'Methods'
       end    
       item
+        Alignment = taRightJustify
         Title.Caption = 'Average CC'
       end    
       item
-        Title.Caption = 'max CC'
+        Alignment = taRightJustify
+        Title.Caption = 'Max CC'
       end>
     FixedCols = 0
-    Options = [goFixedVertLine, goFixedHorzLine, goVertLine, goHorzLine, goRangeSelect, goRowSelect, goSmoothScroll]
+    Options = [goFixedVertLine, goFixedHorzLine, goVertLine, goHorzLine, goRangeSelect, goColSizing, goRowSelect, goDblClickAutoSize, goSmoothScroll]
     PopupMenu = PopupMenu1
-    TabOrder = 1
+    TabOrder = 0
     OnCompareCells = StringGrid1CompareCells
     OnDblClick = StringGrid1DblClick
-    OnHeaderClick = StringGrid1HeaderClick
+    OnKeyDown = StringGrid1KeyDown
     OnPrepareCanvas = StringGrid1PrepareCanvas
   end
   object PopupMenu1: TPopupMenu
@@ -70,6 +112,7 @@ object Form6: TForm6
   object SaveDialog1: TSaveDialog
     DefaultExt = '.csv'
     Filter = 'CSV-File|*.csv|All|*.*'
+    Options = [ofOverwritePrompt, ofEnableSizing, ofViewDetail]
     Left = 228
     Top = 204
   end

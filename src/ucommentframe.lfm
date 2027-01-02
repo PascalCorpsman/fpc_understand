@@ -17,9 +17,8 @@ object CommentFrame: TCommentFrame
     Lines.Strings = (
       'Memo1'
     )
-    ScrollBars = ssAutoBoth
+    ScrollBars = ssAutoVertical
     TabOrder = 0
-    WordWrap = False
   end
   object Button1: TButton
     Left = 8
